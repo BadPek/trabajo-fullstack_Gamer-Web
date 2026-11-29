@@ -5,13 +5,19 @@
 -- Antes, reemplazar cada contraseña por un valor local distinto.
 -- No guardar las contraseñas reales en el repositorio ni compartirlas.
 --
--- Si un usuario ya existe (por ejemplo MS_CONTACTO), su CREATE USER muestra
--- ORA-01920: es normal, el script sigue con el resto.
--- MS_CATALOGO no se incluye porque ya fue creado.
+-- Si un usuario ya existe (por ejemplo MS_CATALOGO o MS_CONTACTO), su CREATE USER
+-- muestra ORA-01920: es normal, el script sigue con el resto.
 -- =====================================================================
 
 -- 1) Esquemas propietarios: uno por microservicio. Los usan Flyway y la
---    aplicación. Mismos privilegios que MS_CATALOGO, sin permisos de DBA.
+--    aplicación. Todos con los mismos privilegios mínimos, sin permisos de DBA.
+CREATE USER MS_CATALOGO IDENTIFIED BY "REEMPLAZAR_CLAVE_MS_CATALOGO"
+    DEFAULT TABLESPACE USERS
+    TEMPORARY TABLESPACE TEMP
+    QUOTA 500M ON USERS;
+
+GRANT CREATE SESSION, CREATE TABLE, CREATE TRIGGER TO MS_CATALOGO;
+
 CREATE USER MS_AUTH IDENTIFIED BY "REEMPLAZAR_CLAVE_MS_AUTH"
     DEFAULT TABLESPACE USERS
     TEMPORARY TABLESPACE TEMP
