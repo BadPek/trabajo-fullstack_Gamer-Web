@@ -1,0 +1,21 @@
+# Build Maven
+target/
+
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# IDEs y tooling
+.idea/
+.vscode/
+.project
+.classpath
+.settings/
+.factorypath
+
+# Herramientas auxiliares
+.github/modernize/
