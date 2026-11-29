@@ -1,9 +1,10 @@
 -- =====================================================================
--- ms-pedido · pruebas aisladas de V1 en Oracle 21c
+-- ms-pedido · pruebas aisladas de V1 a V3 en Oracle 21c
 --
 -- Ejecutar conectado como GZ_PRUEBA_BACKEND (esquema desechable), DESPUÉS
--- de haber ejecutado ahí V1__create_order_schema.sql. Usar F5 y mirar
--- "Script Output".
+-- de haber ejecutado ahí V1__create_order_schema.sql,
+-- V2__add_order_reservation_id.sql y
+-- V3__require_global_idempotency_key.sql.
 --
 -- No ejecutar en MS_PEDIDO. Los datos de prueba se revierten con ROLLBACK,
 -- así que el script se puede repetir. Resultado esperado: "0 fallas".
@@ -22,21 +23,23 @@ DECLARE
     v_total  NUMBER;
     v_iva    NUMBER;
     -- Identificadores ficticios (cuentas de ms-auth y productos de ms-catalogo)
-    c_u1  CONSTANT VARCHAR2(36) := '11111111-1111-4111-8111-111111111111';
-    c_u2  CONSTANT VARCHAR2(36) := '22222222-2222-4222-8222-222222222222';
-    c_p1  CONSTANT VARCHAR2(36) := 'b0000000-0000-4000-8000-000000000001';
-    c_p2  CONSTANT VARCHAR2(36) := 'b0000000-0000-4000-8000-000000000002';
-    c_o1  CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000001';
-    c_o2  CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000002';
-    c_o3  CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000003';
-    c_o4  CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000004';
-    c_o9  CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000009';
-    c_it1 CONSTANT VARCHAR2(36) := 'e0000000-0000-4000-8000-000000000001';
-    c_it2 CONSTANT VARCHAR2(36) := 'e0000000-0000-4000-8000-000000000002';
-    c_it9 CONSTANT VARCHAR2(36) := 'e0000000-0000-4000-8000-000000000009';
+    c_u1   CONSTANT VARCHAR2(36) := '11111111-1111-4111-8111-111111111111';
+    c_u2   CONSTANT VARCHAR2(36) := '22222222-2222-4222-8222-222222222222';
+    c_p1   CONSTANT VARCHAR2(36) := 'b0000000-0000-4000-8000-000000000001';
+    c_p2   CONSTANT VARCHAR2(36) := 'b0000000-0000-4000-8000-000000000002';
+    c_o1   CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000001';
+    c_o2   CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000002';
+    c_o3   CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000003';
+    c_o4   CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000004';
+    c_o9   CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000009';
+    c_it1  CONSTANT VARCHAR2(36) := 'e0000000-0000-4000-8000-000000000001';
+    c_it2  CONSTANT VARCHAR2(36) := 'e0000000-0000-4000-8000-000000000002';
+    c_it9  CONSTANT VARCHAR2(36) := 'e0000000-0000-4000-8000-000000000009';
+    c_res1 CONSTANT VARCHAR2(36) := 'f0000000-0000-4000-8000-000000000001';
     -- Claves de idempotencia UUID v4
-    c_i1  CONSTANT VARCHAR2(36) := '11111111-1111-4111-8111-000000000001';
-    c_i2  CONSTANT VARCHAR2(36) := '11111111-1111-4111-8111-000000000002';
+    c_i1   CONSTANT VARCHAR2(36) := '11111111-1111-4111-8111-000000000001';
+    c_i2   CONSTANT VARCHAR2(36) := '11111111-1111-4111-8111-000000000002';
+    c_i3   CONSTANT VARCHAR2(36) := '11111111-1111-4111-8111-000000000003';
     --
     PROCEDURE marcar(p_nombre VARCHAR2, p_paso BOOLEAN, p_detalle VARCHAR2 DEFAULT NULL) IS
     BEGIN
@@ -88,14 +91,15 @@ DECLARE
             || ', ' || p_titulo || ', ' || p_precio || ', ' || p_qty || ')';
     END;
     --
-    FUNCTION ins_clave(p_user VARCHAR2, p_key VARCHAR2, p_order VARCHAR2) RETURN VARCHAR2 IS
+    FUNCTION ins_clave(p_user VARCHAR2, p_key VARCHAR2, p_order VARCHAR2,
+                       p_res VARCHAR2 DEFAULT 'NULL') RETURN VARCHAR2 IS
     BEGIN
         RETURN 'INSERT INTO order_idempotency (user_id, idempotency_key, cart_version, cart_fingerprint, '
-            || 'order_id) VALUES (' || p_user || ', ' || p_key || ', 7, RPAD(''f'', 64, ''f''), '
-            || p_order || ')';
+            || 'order_id, reservation_id) VALUES (' || p_user || ', ' || p_key || ', 7, RPAD(''f'', 64, ''f''), '
+            || p_order || ', ' || p_res || ')';
     END;
 BEGIN
-    DBMS_OUTPUT.PUT_LINE('== Pruebas V1 ms-pedido en el esquema ' || USER || ' ==');
+    DBMS_OUTPUT.PUT_LINE('== Pruebas V1-V3 ms-pedido en el esquema ' || USER || ' ==');
     --
     -- 1. Pedido completo: Elden Ring x1 con GAMER10 (ejemplo del contrato)
     debe_aceptar('acepta pedido', ins_pedido(lit(c_o1), lit(c_u1)));
@@ -155,13 +159,17 @@ BEGIN
         'INSERT INTO order_coupon_snapshots (order_id, coupon_code_snapshot, discount_percent_snapshot) '
         || 'VALUES (' || lit(c_o2) || q'[, 'GAMER10', 0)]', -2290);
     --
-    -- 6. Idempotencia
+    -- 6. Idempotencia (V1 + V2 reservation_id + V3 global)
     debe_aceptar('acepta otro pedido del primer cliente', ins_pedido(lit(c_o3), lit(c_u1)));
     debe_aceptar('acepta otro pedido del segundo cliente', ins_pedido(lit(c_o4), lit(c_u2)));
     debe_rechazar('rechaza repetir la clave del mismo cliente',
         ins_clave(lit(c_u1), lit(c_i1), lit(c_o3)), -1);
-    debe_aceptar('acepta la misma clave para otro cliente',
-        ins_clave(lit(c_u2), lit(c_i1), lit(c_o2)));
+    debe_rechazar('rechaza la misma clave para otro cliente (idempotencia global V3)',
+        ins_clave(lit(c_u2), lit(c_i1), lit(c_o2)), -1);
+    debe_aceptar('acepta clave distinta con reservation_id valido para otro cliente (V2)',
+        ins_clave(lit(c_u2), lit(c_i3), lit(c_o2), lit(c_res1)));
+    debe_rechazar('rechaza reservation_id mal formado (V2)',
+        ins_clave(lit(c_u1), lit(c_i2), lit(c_o3), q'['RESERVA-INVALIDA']'), -2290);
     debe_rechazar('rechaza clave ligada a un pedido de otro cliente',
         ins_clave(lit(c_u1), lit(c_i2), lit(c_o4)), -2291);
     debe_rechazar('rechaza segunda clave para el mismo pedido',
@@ -169,7 +177,7 @@ BEGIN
     debe_rechazar('rechaza clave que no es UUID v4',
         ins_clave(lit(c_u1), q'['11111111-1111-1111-1111-111111111111']', lit(c_o3)), -2290);
     --
-    -- 7. Estructura creada por V1
+    -- 7. Estructura creada por V1-V3
     SELECT COUNT(*) INTO v_n FROM user_objects WHERE status <> 'VALID';
     marcar('no hay objetos invalidos en el esquema', v_n = 0, v_n || ' objetos invalidos');
     SELECT COUNT(*) INTO v_n FROM user_constraints
@@ -178,12 +186,18 @@ BEGIN
     marcar('existen las 3 claves foraneas hacia orders', v_n = 3, 'encontradas: ' || v_n);
     SELECT COUNT(*) INTO v_n FROM user_indexes WHERE table_name = 'ORDERS';
     marcar('orders tiene 5 indices', v_n = 5, 'encontrados: ' || v_n);
+    SELECT COUNT(*) INTO v_n FROM user_constraints
+    WHERE table_name = 'ORDER_IDEMPOTENCY' AND constraint_name = 'CK_OI_RESERVATION_ID';
+    marcar('existe restriccion ck_oi_reservation_id (V2)', v_n = 1, 'encontradas: ' || v_n);
+    SELECT COUNT(*) INTO v_n FROM user_indexes
+    WHERE index_name = 'UQ_ORDER_IDEMPOTENCY_KEY' AND uniqueness = 'UNIQUE';
+    marcar('existe indice unico global uq_order_idempotency_key (V3)', v_n = 1, 'encontrados: ' || v_n);
     --
     ROLLBACK;
     DBMS_OUTPUT.PUT_LINE('== Resultado: ' || v_ok || ' OK, ' || v_fallas
         || ' fallas (datos de prueba revertidos) ==');
     IF v_fallas = 0 THEN
-        DBMS_OUTPUT.PUT_LINE('V1 de ms-pedido validada.');
+        DBMS_OUTPUT.PUT_LINE('V1-V3 de ms-pedido validadas.');
     END IF;
 END;
 /

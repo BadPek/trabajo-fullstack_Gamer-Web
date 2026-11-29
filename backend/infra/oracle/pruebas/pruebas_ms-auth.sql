@@ -1,9 +1,10 @@
 -- =====================================================================
--- ms-auth · pruebas aisladas de V1 y V2 en Oracle 21c
+-- ms-auth · pruebas aisladas de V1 a V3 en Oracle 21c
 --
 -- Ejecutar conectado como GZ_PRUEBA_BACKEND (esquema desechable), DESPUÉS
--- de haber ejecutado ahí V1__create_auth_schema.sql y
--- V2__seed_auth_reference_data.sql. Usar F5 y mirar "Script Output".
+-- de haber ejecutado ahí V1__create_auth_schema.sql,
+-- V2__seed_auth_reference_data.sql y
+-- V3__allow_bootstrap_administrator.sql.
 --
 -- No ejecutar en MS_AUTH. Los datos de prueba se revierten con ROLLBACK,
 -- así que el script se puede repetir. Resultado esperado: "0 fallas".
@@ -22,6 +23,9 @@ DECLARE
     c_u2 CONSTANT VARCHAR2(36) := '22222222-2222-4222-8222-222222222222';
     c_u3 CONSTANT VARCHAR2(36) := '33333333-3333-4333-8333-333333333333';
     c_u4 CONSTANT VARCHAR2(36) := '44444444-4444-4444-8444-444444444444';
+    c_u5 CONSTANT VARCHAR2(36) := '55555555-5555-4555-8555-555555555555';
+    c_u6 CONSTANT VARCHAR2(36) := '66666666-6666-4666-8666-666666666666';
+    c_u7 CONSTANT VARCHAR2(36) := '77777777-7777-4777-8777-777777777777';
     c_f1 CONSTANT VARCHAR2(36) := 'f0000000-0000-4000-8000-000000000001';
     c_r1 CONSTANT VARCHAR2(36) := 'e0000000-0000-4000-8000-000000000001';
     c_r2 CONSTANT VARCHAR2(36) := 'e0000000-0000-4000-8000-000000000002';
@@ -78,7 +82,7 @@ DECLARE
             || p_role || ', ' || p_status || ')';
     END;
 BEGIN
-    DBMS_OUTPUT.PUT_LINE('== Pruebas V1/V2 ms-auth en el esquema ' || USER || ' ==');
+    DBMS_OUTPUT.PUT_LINE('== Pruebas V1-V3 ms-auth en el esquema ' || USER || ' ==');
     --
     -- 1. Datos de referencia (V2)
     SELECT COUNT(*) INTO v_n FROM roles WHERE role_code IN ('CLIENTE', 'ADMINISTRADOR');
@@ -121,7 +125,7 @@ BEGIN
     debe_rechazar('rechaza ID en mayusculas',
         ins_user(q'['AAAAAAAA-1111-4111-8111-111111111111']', q'['111111111']', q'['Carla']', q'['carla@gmail.com']'), -2290);
     --
-    -- 5. Referencias, estado y perfil
+    -- 5. Referencias, estado, perfil y administrador bootstrap (V3)
     debe_rechazar('rechaza comuna inexistente',
         ins_user(lit(c_u3), q'['111111111']', q'['Carla']', q'['carla@gmail.com']', '999'), -2291);
     debe_rechazar('rechaza rol inexistente',
@@ -132,6 +136,20 @@ BEGIN
         'INSERT INTO users (id, rut_normalized, nombre, apellidos, email_normalized, password_hash, '
         || 'commune_id, role_code) VALUES (' || lit(c_u3)
         || q'[, '111111111', 'Carla', 'Prueba', 'carla@gmail.com', 'hash', 101, 'CLIENTE')]', -2290);
+    debe_aceptar('acepta cuenta ADMINISTRADOR con perfil completo (V3)',
+        ins_user(lit(c_u5), q'['154321098']', q'['Elena']', q'['elena@duoc.cl']', '101', q'['ADMINISTRADOR']'));
+    debe_aceptar('acepta cuenta ADMINISTRADOR bootstrap sin perfil de cliente (V3)',
+        'INSERT INTO users (id, email_normalized, password_hash, role_code) VALUES ('
+        || lit(c_u6) || q'[, 'admin-bootstrap@duoc.cl', 'hash-de-prueba', 'ADMINISTRADOR')]');
+    debe_rechazar('rechaza cuenta CLIENTE sin perfil de cliente (V3)',
+        'INSERT INTO users (id, email_normalized, password_hash, role_code) VALUES ('
+        || lit(c_u7) || q'[, 'cliente-sin-perfil@gmail.com', 'hash-de-prueba', 'CLIENTE')]', -2290);
+    debe_rechazar('rechaza ADMINISTRADOR con perfil parcial (V3)',
+        'INSERT INTO users (id, nombre, email_normalized, password_hash, role_code) VALUES ('
+        || lit(c_u7) || q'[, 'SoloNombre', 'admin-parcial@duoc.cl', 'hash-de-prueba', 'ADMINISTRADOR')]', -2290);
+    debe_rechazar('rechaza ADMINISTRADOR bootstrap sin password_hash (V3)',
+        'INSERT INTO users (id, email_normalized, role_code) VALUES ('
+        || lit(c_u7) || q'[, 'admin-sin-pass@duoc.cl', 'ADMINISTRADOR')]', -2290);
     debe_rechazar('no permite borrar una comuna en uso',
         'DELETE FROM communes WHERE commune_id = 101', -2292);
     --
@@ -205,7 +223,7 @@ BEGIN
         WHEN OTHERS THEN marcar('trigger de updated_at', FALSE, SQLERRM);
     END;
     --
-    -- 10. Estructura creada por V1
+    -- 10. Estructura creada por V1-V3
     SELECT COUNT(*) INTO v_n FROM user_objects WHERE status <> 'VALID';
     marcar('no hay objetos invalidos en el esquema', v_n = 0, v_n || ' objetos invalidos');
     SELECT COUNT(*) INTO v_n FROM user_triggers
@@ -221,7 +239,7 @@ BEGIN
     DBMS_OUTPUT.PUT_LINE('== Resultado: ' || v_ok || ' OK, ' || v_fallas
         || ' fallas (datos de prueba revertidos) ==');
     IF v_fallas = 0 THEN
-        DBMS_OUTPUT.PUT_LINE('V1/V2 de ms-auth validadas.');
+        DBMS_OUTPUT.PUT_LINE('V1-V3 de ms-auth validadas.');
     END IF;
 END;
 /

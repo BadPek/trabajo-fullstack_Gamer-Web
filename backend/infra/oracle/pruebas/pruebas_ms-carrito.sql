@@ -1,9 +1,10 @@
 -- =====================================================================
--- ms-carrito · pruebas aisladas de V1 y V2 en Oracle 21c
+-- ms-carrito · pruebas aisladas de V1 a V4 en Oracle 21c
 --
 -- Ejecutar conectado como GZ_PRUEBA_BACKEND (esquema desechable), DESPUÉS
--- de haber ejecutado ahí V1__create_cart_schema.sql y
--- V2__seed_cart_coupons.sql. Usar F5 y mirar "Script Output".
+-- de haber ejecutado ahí V1__create_cart_schema.sql,
+-- V2__seed_cart_coupons.sql, V3__create_quote_snapshots.sql y
+-- V4__require_authenticated_cart.sql.
 --
 -- No ejecutar en MS_CARRITO. Los datos de prueba se revierten con ROLLBACK,
 -- así que el script se puede repetir. Resultado esperado: "0 fallas".
@@ -20,6 +21,7 @@ DECLARE
     -- Identificadores ficticios (cuentas de ms-auth y productos de ms-catalogo)
     c_u1 CONSTANT VARCHAR2(36) := '11111111-1111-4111-8111-111111111111';
     c_u2 CONSTANT VARCHAR2(36) := '22222222-2222-4222-8222-222222222222';
+    c_u3 CONSTANT VARCHAR2(36) := '33333333-3333-4333-8333-333333333333';
     c_p1 CONSTANT VARCHAR2(36) := 'b0000000-0000-4000-8000-000000000001';
     c_p2 CONSTANT VARCHAR2(36) := 'b0000000-0000-4000-8000-000000000002';
     c_k1 CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000001';
@@ -29,6 +31,7 @@ DECLARE
     c_k9 CONSTANT VARCHAR2(36) := 'a0000000-0000-4000-8000-000000000009';
     c_q1 CONSTANT VARCHAR2(36) := 'c0000000-0000-4000-8000-000000000001';
     c_q2 CONSTANT VARCHAR2(36) := 'c0000000-0000-4000-8000-000000000002';
+    c_q3 CONSTANT VARCHAR2(36) := 'c0000000-0000-4000-8000-000000000003';
     c_r1 CONSTANT VARCHAR2(36) := 'd0000000-0000-4000-8000-000000000001';
     c_r2 CONSTANT VARCHAR2(36) := 'd0000000-0000-4000-8000-000000000002';
     c_r3 CONSTANT VARCHAR2(36) := 'd0000000-0000-4000-8000-000000000003';
@@ -85,35 +88,30 @@ DECLARE
             || ', SYS_EXTRACT_UTC(SYSTIMESTAMP) + INTERVAL ''5'' MINUTE)';
     END;
 BEGIN
-    DBMS_OUTPUT.PUT_LINE('== Pruebas V1/V2 ms-carrito en el esquema ' || USER || ' ==');
+    DBMS_OUTPUT.PUT_LINE('== Pruebas V1-V4 ms-carrito en el esquema ' || USER || ' ==');
     --
     -- 1. Cupones iniciales (V2)
     SELECT COUNT(*) INTO v_n FROM coupons
     WHERE code IN ('GAMER10', 'DUOC2026') AND discount_percent = 10 AND active = 1;
     marcar('semilla: GAMER10 y DUOC2026 activos al 10%', v_n = 2, 'encontrados: ' || v_n);
     --
-    -- 2. Carritos y propietario
+    -- 2. Carritos y propietario (V1 + V4: solo carritos autenticados)
     debe_aceptar('acepta carrito de cuenta',
         'INSERT INTO carts (cart_id, user_id) VALUES (' || lit(c_k1) || ', ' || lit(c_u1) || ')');
-    debe_aceptar('acepta carrito invitado (hash de cookie)',
-        'INSERT INTO carts (cart_id, guest_token_hash) VALUES (' || lit(c_k2) || q'[, RPAD('a', 64, 'a'))]');
-    debe_rechazar('rechaza carrito sin propietario',
-        'INSERT INTO carts (cart_id) VALUES (' || lit(c_k9) || ')', -2290);
-    debe_rechazar('rechaza carrito con cuenta y cookie a la vez',
-        'INSERT INTO carts (cart_id, user_id, guest_token_hash) VALUES (' || lit(c_k9) || ', '
-        || lit(c_u2) || q'[, RPAD('z', 64, 'z'))]', -2290);
+    debe_rechazar('rechaza carrito sin user_id (V4)',
+        'INSERT INTO carts (cart_id) VALUES (' || lit(c_k9) || ')', -1400);
     debe_rechazar('rechaza segundo carrito ACTIVE de la misma cuenta',
         'INSERT INTO carts (cart_id, user_id) VALUES (' || lit(c_k9) || ', ' || lit(c_u1) || ')', -1);
-    debe_rechazar('rechaza segundo carrito ACTIVE con la misma cookie',
-        'INSERT INTO carts (cart_id, guest_token_hash) VALUES (' || lit(c_k9) || q'[, RPAD('a', 64, 'a'))]', -1);
     debe_rechazar('rechaza estado de carrito invalido',
         'UPDATE carts SET status = ''VENDIDO'' WHERE cart_id = ' || lit(c_k1), -2290);
     debe_rechazar('rechaza user_id mal formado',
         'INSERT INTO carts (cart_id, user_id) VALUES (' || lit(c_k9) || q'[, 'usuario-1')]', -2290);
-    debe_aceptar('marca el carrito invitado como MERGED (fusion)',
+    debe_aceptar('acepta carrito de segunda cuenta',
+        'INSERT INTO carts (cart_id, user_id) VALUES (' || lit(c_k2) || ', ' || lit(c_u2) || ')');
+    debe_aceptar('marca carrito de cuenta como MERGED',
         'UPDATE carts SET status = ''MERGED'' WHERE cart_id = ' || lit(c_k2));
-    debe_aceptar('un carrito MERGED no bloquea un carrito ACTIVE nuevo',
-        'INSERT INTO carts (cart_id, guest_token_hash) VALUES (' || lit(c_k4) || q'[, RPAD('a', 64, 'a'))]');
+    debe_aceptar('un carrito MERGED no bloquea un carrito ACTIVE nuevo de la misma cuenta',
+        'INSERT INTO carts (cart_id, user_id) VALUES (' || lit(c_k4) || ', ' || lit(c_u2) || ')');
     --
     -- 3. Líneas
     debe_aceptar('acepta linea con 99 unidades', ins_item(lit(c_k1), lit(c_p1), '99'));
@@ -138,7 +136,7 @@ BEGIN
     debe_rechazar('no permite borrar un cupon en uso',
         'DELETE FROM coupons WHERE code = ''GAMER10''', -2292);
     --
-    -- 5. Cotizaciones
+    -- 5. Cotizaciones y snapshots (V1 + V3)
     debe_aceptar('acepta cotizacion (solo hash del token)',
         'INSERT INTO cart_price_quotes (quote_id, cart_id, cart_version, price_fingerprint, token_hash, '
         || 'expires_at) VALUES (' || lit(c_q1) || ', ' || lit(c_k1)
@@ -151,6 +149,46 @@ BEGIN
         'INSERT INTO cart_price_quotes (quote_id, cart_id, cart_version, price_fingerprint, token_hash, '
         || 'expires_at) VALUES (' || lit(c_q2) || ', ' || lit(c_k1)
         || q'[, 0, RPAD('f', 64, 'f'), RPAD('d', 64, 'd'), SYS_EXTRACT_UTC(SYSTIMESTAMP) - INTERVAL '1' MINUTE)]', -2290);
+    debe_aceptar('acepta segunda cotizacion valida para pruebas de snapshot (V3)',
+        'INSERT INTO cart_price_quotes (quote_id, cart_id, cart_version, price_fingerprint, token_hash, '
+        || 'expires_at) VALUES (' || lit(c_q3) || ', ' || lit(c_k1)
+        || q'[, 1, RPAD('e', 64, 'e'), RPAD('e', 64, 'e'), SYS_EXTRACT_UTC(SYSTIMESTAMP) + INTERVAL '10' MINUTE)]');
+    debe_aceptar('acepta linea de snapshot en cotizacion (V3)',
+        'INSERT INTO cart_quote_items (quote_id, product_id, quantity, title_snapshot, unit_price_clp) VALUES ('
+        || lit(c_q1) || ', ' || lit(c_p1) || q'[, 2, 'Elden Ring', 59990)]');
+    debe_rechazar('rechaza producto repetido en snapshot de cotizacion (V3)',
+        'INSERT INTO cart_quote_items (quote_id, product_id, quantity, title_snapshot, unit_price_clp) VALUES ('
+        || lit(c_q1) || ', ' || lit(c_p1) || q'[, 1, 'Elden Ring', 59990)]', -1);
+    debe_rechazar('rechaza snapshot con cantidad 0 (V3)',
+        'INSERT INTO cart_quote_items (quote_id, product_id, quantity, title_snapshot, unit_price_clp) VALUES ('
+        || lit(c_q1) || ', ' || lit(c_p2) || q'[, 0, 'Hades', 19990)]', -2290);
+    debe_rechazar('rechaza snapshot con cantidad 100 (V3)',
+        'INSERT INTO cart_quote_items (quote_id, product_id, quantity, title_snapshot, unit_price_clp) VALUES ('
+        || lit(c_q1) || ', ' || lit(c_p2) || q'[, 100, 'Hades', 19990)]', -2290);
+    debe_rechazar('rechaza snapshot con precio 0 (V3)',
+        'INSERT INTO cart_quote_items (quote_id, product_id, quantity, title_snapshot, unit_price_clp) VALUES ('
+        || lit(c_q1) || ', ' || lit(c_p2) || q'[, 1, 'Hades', 0)]', -2290);
+    debe_rechazar('rechaza snapshot con titulo solo espacios (V3)',
+        'INSERT INTO cart_quote_items (quote_id, product_id, quantity, title_snapshot, unit_price_clp) VALUES ('
+        || lit(c_q1) || ', ' || lit(c_p2) || q'[, 1, '   ', 19990)]', -2290);
+    debe_rechazar('rechaza snapshot con product_id mal formado (V3)',
+        'INSERT INTO cart_quote_items (quote_id, product_id, quantity, title_snapshot, unit_price_clp) VALUES ('
+        || lit(c_q1) || q'[, 'prod-malo', 1, 'Hades', 19990)]', -2290);
+    debe_aceptar('acepta snapshot de cupon en cotizacion (V3)',
+        'INSERT INTO cart_quote_coupon_snapshots (quote_id, coupon_code_snapshot, discount_percent_snapshot) VALUES ('
+        || lit(c_q1) || q'[, 'GAMER10', 10)]');
+    debe_rechazar('rechaza segundo snapshot de cupon en la misma cotizacion (V3)',
+        'INSERT INTO cart_quote_coupon_snapshots (quote_id, coupon_code_snapshot, discount_percent_snapshot) VALUES ('
+        || lit(c_q1) || q'[, 'DUOC2026', 10)]', -1);
+    debe_rechazar('rechaza snapshot de cupon en minusculas (V3)',
+        'INSERT INTO cart_quote_coupon_snapshots (quote_id, coupon_code_snapshot, discount_percent_snapshot) VALUES ('
+        || lit(c_q3) || q'[, 'gamer10', 10)]', -2290);
+    debe_rechazar('rechaza snapshot de cupon con descuento 0 (V3)',
+        'INSERT INTO cart_quote_coupon_snapshots (quote_id, coupon_code_snapshot, discount_percent_snapshot) VALUES ('
+        || lit(c_q3) || q'[, 'GAMER10', 0)]', -2290);
+    debe_rechazar('rechaza snapshot de cupon con descuento 101 (V3)',
+        'INSERT INTO cart_quote_coupon_snapshots (quote_id, coupon_code_snapshot, discount_percent_snapshot) VALUES ('
+        || lit(c_q3) || q'[, 'GAMER10', 101)]', -2290);
     --
     -- 6. Reservas para crear pedidos
     debe_aceptar('acepta reserva ACTIVE', ins_reserva(lit(c_r1), lit(c_k1), lit(c_i1)));
@@ -173,7 +211,7 @@ BEGIN
     -- 7. Triggers de updated_at
     debe_aceptar('acepta fechas explicitas (preparacion de triggers)',
         'INSERT INTO carts (cart_id, user_id, created_at, updated_at) VALUES (' || lit(c_k5) || ', '
-        || lit(c_u2) || q'[, TIMESTAMP '2020-01-01 00:00:00', TIMESTAMP '2020-01-01 00:00:00')]');
+        || lit(c_u3) || q'[, TIMESTAMP '2020-01-01 00:00:00', TIMESTAMP '2020-01-01 00:00:00')]');
     BEGIN
         UPDATE carts SET version = version + 1 WHERE cart_id = c_k5;
         SELECT created_at, updated_at INTO v_ts1, v_ts2 FROM carts WHERE cart_id = c_k5;
@@ -195,30 +233,39 @@ BEGIN
         DELETE FROM carts WHERE cart_id = c_k1;
         SELECT (SELECT COUNT(*) FROM cart_items WHERE cart_id = c_k1)
              + (SELECT COUNT(*) FROM cart_price_quotes WHERE cart_id = c_k1)
+             + (SELECT COUNT(*) FROM cart_quote_items WHERE quote_id IN (c_q1, c_q3))
+             + (SELECT COUNT(*) FROM cart_quote_coupon_snapshots WHERE quote_id IN (c_q1, c_q3))
              + (SELECT COUNT(*) FROM cart_reservations WHERE cart_id = c_k1)
         INTO v_n FROM dual;
-        marcar('borrar un carrito elimina lineas, cotizaciones y reservas', v_n = 0, 'quedaron: ' || v_n);
+        marcar('borrar un carrito elimina lineas, cotizaciones, snapshots y reservas', v_n = 0, 'quedaron: ' || v_n);
     EXCEPTION
         WHEN OTHERS THEN marcar('borrado en cascada', FALSE, SQLERRM);
     END;
     --
-    -- 9. Estructura creada por V1
+    -- 9. Estructura creada por V1-V4
     SELECT COUNT(*) INTO v_n FROM user_objects WHERE status <> 'VALID';
     marcar('no hay objetos invalidos en el esquema', v_n = 0, v_n || ' objetos invalidos');
+    SELECT COUNT(*) INTO v_n FROM user_tab_columns
+    WHERE table_name = 'CARTS' AND column_name = 'GUEST_TOKEN_HASH';
+    marcar('columna guest_token_hash eliminada por V4', v_n = 0, 'encontradas: ' || v_n);
+    SELECT COUNT(*) INTO v_n FROM user_indexes WHERE index_name = 'UQ_CARTS_GUEST_ACTIVE';
+    marcar('indice uq_carts_guest_active eliminado por V4', v_n = 0, 'encontrados: ' || v_n);
+    SELECT COUNT(*) INTO v_n FROM user_constraints WHERE constraint_name = 'CK_CARTS_UN_PROPIETARIO';
+    marcar('restriccion ck_carts_un_propietario eliminada por V4', v_n = 0, 'encontradas: ' || v_n);
     SELECT COUNT(*) INTO v_n FROM user_triggers
     WHERE trigger_name IN ('TRG_COUPONS_UPDATED_AT', 'TRG_CARTS_UPDATED_AT', 'TRG_CART_ITEMS_UPDATED_AT')
       AND status = 'ENABLED';
     marcar('los 3 triggers de carrito estan habilitados', v_n = 3, 'encontrados: ' || v_n);
     SELECT COUNT(*) INTO v_n FROM user_indexes
-    WHERE index_name IN ('UQ_CARTS_USER_ACTIVE', 'UQ_CARTS_GUEST_ACTIVE', 'UQ_CART_RESERVATIONS_ACTIVA')
+    WHERE index_name IN ('UQ_CARTS_USER_ACTIVE', 'UQ_CART_RESERVATIONS_ACTIVA')
       AND uniqueness = 'UNIQUE';
-    marcar('existen los 3 indices unicos condicionales', v_n = 3, 'encontrados: ' || v_n);
+    marcar('existen los 2 indices unicos condicionales vigentes', v_n = 2, 'encontrados: ' || v_n);
     --
     ROLLBACK;
     DBMS_OUTPUT.PUT_LINE('== Resultado: ' || v_ok || ' OK, ' || v_fallas
         || ' fallas (datos de prueba revertidos) ==');
     IF v_fallas = 0 THEN
-        DBMS_OUTPUT.PUT_LINE('V1/V2 de ms-carrito validadas.');
+        DBMS_OUTPUT.PUT_LINE('V1-V4 de ms-carrito validadas.');
     END IF;
 END;
 /
