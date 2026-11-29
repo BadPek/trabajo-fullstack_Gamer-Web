@@ -1,5 +1,0 @@
-com\gamerzone\gateway\config\GatewaySecurityConfig.class
-com\gamerzone\gateway\ApiGatewayApplication.class
-com\gamerzone\gateway\ratelimit\IpRateLimitGatewayFilterFactory$Config.class
-com\gamerzone\gateway\ratelimit\IpRateLimitGatewayFilterFactory$Window.class
-com\gamerzone\gateway\ratelimit\IpRateLimitGatewayFilterFactory.class
