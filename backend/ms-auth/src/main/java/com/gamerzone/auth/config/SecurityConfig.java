@@ -135,17 +135,14 @@ public class SecurityConfig {
     CorsConfigurationSource corsConfigurationSource(
             @Value("${auth.frontend-origin:http://localhost:5173}") String frontendOrigin) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173", frontendOrigin.trim()).stream()
-                .distinct()
-                .toList());
-        configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-CSRF-TOKEN"));
+        configuration.setAllowedOrigins(List.of(frontendOrigin.trim()));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of(
+                "Authorization", "Content-Type", "X-XSRF-TOKEN", "X-CSRF-TOKEN", "Idempotency-Key"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/api/v1/auth/**", configuration);
-        source.registerCorsConfiguration("/api/v1/admin/users", configuration);
-        source.registerCorsConfiguration("/api/v1/admin/users/**", configuration);
+        source.registerCorsConfiguration("/**", configuration);
         return source;
     }
 }

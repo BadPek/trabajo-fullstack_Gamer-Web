@@ -30,6 +30,7 @@ class CatalogoApplicationTests {
 	void openApiDocumentsProductRoutesAndBearerAuthentication() throws Exception {
 		mockMvc.perform(get("/v3/api-docs"))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.openapi").value("3.1.0"))
 				.andExpect(jsonPath("$.paths['/api/v1/products'].get.summary").value("Listar productos"))
 				.andExpect(jsonPath("$.paths['/api/v1/products'].get.responses.200.content['application/json'].schema.$ref")
 						.value("#/components/schemas/ProductPageResponse"))
