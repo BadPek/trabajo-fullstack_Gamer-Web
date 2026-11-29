@@ -46,7 +46,7 @@ public class AuthController {
     public AuthController(
             AuthService authService,
             CsrfService csrfService,
-            @Value("${auth.cookie.secure:false}") boolean secureCookies) {
+            @Value("${auth.cookie.secure:true}") boolean secureCookies) {
         this.authService = authService;
         this.csrfService = csrfService;
         this.secureCookies = secureCookies;

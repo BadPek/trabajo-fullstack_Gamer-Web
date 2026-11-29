@@ -106,6 +106,34 @@ class AuthServiceTest {
     }
 
     @Test
+    void registrationAcceptsDuocUcEmailDomain() {
+        when(usuarioRepository.existsByCorreoIgnoreCase("ana@duocuc.cl")).thenReturn(false);
+        when(usuarioRepository.existsByRut("190110222")).thenReturn(false);
+        when(comunaRepository.findByRegion_CodeAndNameIgnoreCase("metropolitana", "Santiago Centro"))
+                .thenReturn(Optional.of(SANTIAGO_CENTRO));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(refreshTokenService.createSession(any())).thenReturn(
+                new RefreshTokenGrant("opaque-refresh-token", clock.instant().plusSeconds(604800)));
+        when(jwtService.issue(any())).thenReturn("signed-token");
+
+        var result = service.register(new RegistroRequest(
+                "19.011.022-2", "Ana", "Gamer", "ANA@DUOCUC.CL", "clave segura de prueba",
+                "metropolitana", "Santiago Centro", "Calle 1"));
+
+        assertEquals("ana@duocuc.cl", result.response().user().correo());
+    }
+
+    @Test
+    void registrationRejectsEmailOutsideAllowedDomains() {
+        ApiException error = assertThrows(ApiException.class, () -> service.register(new RegistroRequest(
+                "19.011.022-2", "Ana", "Gamer", "ana@example.org", "clave segura de prueba",
+                "metropolitana", "Santiago Centro", "Calle 1")));
+
+        assertEquals("INVALID_EMAIL_DOMAIN", error.code());
+        verify(usuarioRepository, never()).save(any(Usuario.class));
+    }
+
+    @Test
     void communeOutsideTheRegionIsRejectedWithoutSavingAnAccount() {
         when(usuarioRepository.existsByCorreoIgnoreCase("ana@gmail.com")).thenReturn(false);
         when(usuarioRepository.existsByRut("190110222")).thenReturn(false);

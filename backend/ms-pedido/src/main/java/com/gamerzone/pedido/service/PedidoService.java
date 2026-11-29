@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.List;
+import java.util.UUID;
 
 import com.gamerzone.pedido.dto.request.CrearPedidoRequest;
 import com.gamerzone.pedido.dto.response.ItemPedidoResponse;
@@ -17,7 +18,6 @@ import com.gamerzone.pedido.entity.PedidoItem;
 import com.gamerzone.pedido.entity.PedidoCouponSnapshot;
 import com.gamerzone.pedido.dto.integration.QuoteValidationResponse;
 import com.gamerzone.pedido.exception.ApiException;
-import com.gamerzone.pedido.exception.ExternalDependencyException;
 import com.gamerzone.pedido.integration.CarritoClient;
 import com.gamerzone.pedido.integration.CatalogoClient;
 import com.gamerzone.pedido.repository.PedidoIdempotenciaRepository;
@@ -53,7 +53,7 @@ public class PedidoService {
 
     public PedidoResponse create(String customerId, String bearerToken, String idempotencyKey,
             CrearPedidoRequest request) {
-        String key = idempotencyKey.trim().toLowerCase(Locale.ROOT);
+        String key = normalizeIdempotencyKey(idempotencyKey);
         long cartVersion = request.cartVersion();
         String fingerprint = PedidoFingerprint.sha256(request.priceQuoteToken().trim());
         PedidoIdempotenciaId idempotenciaId = new PedidoIdempotenciaId(customerId, key);
@@ -62,6 +62,12 @@ public class PedidoService {
         if (existing.isPresent()) {
             return replay(existing.get(), customerId, cartVersion, fingerprint, bearerToken);
         }
+        idempotenciaRepository.findById_IdempotencyKey(key)
+                .filter(record -> !customerId.equals(record.getId().getCustomerId()))
+                .ifPresent(record -> {
+                    throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_USER",
+                            "La clave de idempotencia ya pertenece a otro usuario.");
+                });
 
         QuoteValidationResponse quote = carritoClient.validateQuote(
                 bearerToken, cartVersion, request.priceQuoteToken().trim());
@@ -102,29 +108,33 @@ public class PedidoService {
             saved = pedidoWriter.save(
                     pedido, key, cartVersion, fingerprint, reservationId);
         } catch (DataIntegrityViolationException exception) {
-            var concurrentRequest = idempotenciaRepository.findById(idempotenciaId);
-            if (concurrentRequest.isEmpty()) {
-                try {
-                    carritoClient.releaseReservation(bearerToken, reservationId);
-                } catch (RuntimeException releaseException) {
-                    exception.addSuppressed(releaseException);
-                }
-                throw exception;
-            }
-            return replay(concurrentRequest.get(), customerId, cartVersion, fingerprint, bearerToken);
-        } catch (ApiException | ExternalDependencyException exception) {
+            java.util.Optional<PedidoIdempotencia> concurrentRequest;
             try {
-                carritoClient.releaseReservation(bearerToken, reservationId);
-            } catch (RuntimeException releaseException) {
-                exception.addSuppressed(releaseException);
+                concurrentRequest = idempotenciaRepository.findById(idempotenciaId);
+            } catch (RuntimeException lookupException) {
+                releaseReservation(bearerToken, reservationId, lookupException);
+                throw lookupException;
             }
+            if (concurrentRequest.isPresent()) {
+                return replay(concurrentRequest.get(), customerId, cartVersion, fingerprint, bearerToken);
+            }
+            java.util.Optional<PedidoIdempotencia> keyOwner;
+            try {
+                keyOwner = idempotenciaRepository.findById_IdempotencyKey(key);
+            } catch (RuntimeException lookupException) {
+                releaseReservation(bearerToken, reservationId, lookupException);
+                throw lookupException;
+            }
+            if (keyOwner.isPresent()
+                    && !customerId.equals(keyOwner.get().getId().getCustomerId())) {
+                releaseReservation(bearerToken, reservationId, exception);
+                throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_USER",
+                        "La clave de idempotencia ya pertenece a otro usuario.");
+            }
+            releaseReservation(bearerToken, reservationId, exception);
             throw exception;
         } catch (RuntimeException exception) {
-            try {
-                carritoClient.releaseReservation(bearerToken, reservationId);
-            } catch (RuntimeException releaseException) {
-                exception.addSuppressed(releaseException);
-            }
+            releaseReservation(bearerToken, reservationId, exception);
             throw exception;
         }
         carritoClient.consumeQuote(bearerToken, cartVersion, request.priceQuoteToken().trim());
@@ -197,5 +207,31 @@ public class PedidoService {
 
     private static Sort orderSort() {
         return Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
+    }
+
+    private static String normalizeIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_IDEMPOTENCY_KEY",
+                    "Idempotency-Key debe ser un UUID v4.");
+        }
+        String normalized = idempotencyKey.trim().toLowerCase(Locale.ROOT);
+        try {
+            UUID parsed = UUID.fromString(normalized);
+            if (parsed.version() != 4 || !parsed.toString().equals(normalized)) {
+                throw new IllegalArgumentException("La clave no es UUID v4.");
+            }
+            return normalized;
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_IDEMPOTENCY_KEY",
+                    "Idempotency-Key debe ser un UUID v4.");
+        }
+    }
+
+    private void releaseReservation(String bearerToken, String reservationId, RuntimeException originalException) {
+        try {
+            carritoClient.releaseReservation(bearerToken, reservationId);
+        } catch (RuntimeException releaseException) {
+            originalException.addSuppressed(releaseException);
+        }
     }
 }

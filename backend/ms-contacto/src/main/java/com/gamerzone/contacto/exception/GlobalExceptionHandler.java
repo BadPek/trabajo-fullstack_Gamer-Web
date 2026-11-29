@@ -98,11 +98,15 @@ public class GlobalExceptionHandler {
         HttpStatusCode status = exception.getStatusCode();
         String code = status.value() == HttpStatus.NOT_IMPLEMENTED.value()
                 ? "PERSISTENCE_NOT_CONFIGURED"
-                : status.value() == HttpStatus.NOT_FOUND.value() ? "RESOURCE_NOT_FOUND" : "REQUEST_ERROR";
+                : status.value() == HttpStatus.NOT_FOUND.value() ? "RESOURCE_NOT_FOUND"
+                : status.value() == HttpStatus.TOO_MANY_REQUESTS.value() ? "DUPLICATE_CONTACT_MESSAGE"
+                : "REQUEST_ERROR";
         String detail = status.value() == HttpStatus.NOT_IMPLEMENTED.value()
                 ? "La operación depende de la aprobación del modelo relacional."
                 : status.value() == HttpStatus.NOT_FOUND.value()
                         ? "No se encontró el recurso solicitado."
+                        : status.value() == HttpStatus.TOO_MANY_REQUESTS.value()
+                                ? exception.getReason()
                         : "No fue posible procesar la solicitud.";
         return problem(status, code, detail, request, List.of());
     }

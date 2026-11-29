@@ -2,6 +2,7 @@ package com.gamerzone.auth.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -11,10 +12,13 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.mock.web.MockHttpServletRequest;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,6 +45,35 @@ class JwtKeyRotationTest {
         assertEquals("current-user", decoder.decode(token(current, "current-key")).getSubject());
         assertEquals("previous-user", decoder.decode(token(previous, "old-key")).getSubject());
         assertThrows(JwtException.class, () -> decoder.decode(token(previous, "retired-key")));
+    }
+
+    @Test
+    void jwtAuthoritiesClaimMapsToSpringRolesAndLegacyRolesRemainSupported() {
+        var converter = new SecurityConfig().jwtAuthenticationConverter();
+        Jwt authoritiesToken = Jwt.withTokenValue("token")
+                .header("alg", "RS256")
+                .claim("authorities", List.of("ADMINISTRADOR"))
+                .claim("roles", List.of("CLIENTE"))
+                .build();
+        Jwt legacyToken = Jwt.withTokenValue("token")
+                .header("alg", "RS256")
+                .claim("roles", List.of("CLIENTE"))
+                .build();
+
+        assertTrue(converter.convert(authoritiesToken).getAuthorities()
+                .contains(new SimpleGrantedAuthority("ROLE_ADMINISTRADOR")));
+        assertTrue(converter.convert(legacyToken).getAuthorities()
+                .contains(new SimpleGrantedAuthority("ROLE_CLIENTE")));
+    }
+
+    @Test
+    void corsAllowsCredentialedRequestsFromLocalFrontend() {
+        var source = new SecurityConfig().corsConfigurationSource("http://localhost:5173");
+        var request = new MockHttpServletRequest("GET", "/api/v1/auth/login");
+        var cors = source.getCorsConfiguration(request);
+
+        assertTrue(cors.getAllowedOrigins().contains("http://localhost:5173"));
+        assertTrue(cors.getAllowCredentials());
     }
 
     @Test

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.List;
 import java.security.SecureRandom;
 import java.text.ParseException;
+import java.util.Collection;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +18,8 @@ import org.springframework.security.oauth2.jwt.JwtException;
 import com.nimbusds.jwt.SignedJWT;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -115,10 +118,15 @@ public class SecurityConfig {
 
     @Bean
     JwtAuthenticationConverter jwtAuthenticationConverter() {
-        JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
-        authoritiesConverter.setAuthoritiesClaimName("roles");
-        authoritiesConverter.setAuthorityPrefix("ROLE_");
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        Converter<org.springframework.security.oauth2.jwt.Jwt, Collection<GrantedAuthority>> authoritiesConverter =
+                jwt -> {
+                    JwtGrantedAuthoritiesConverter delegate = new JwtGrantedAuthoritiesConverter();
+                    delegate.setAuthoritiesClaimName(
+                            jwt.hasClaim("authorities") ? "authorities" : "roles");
+                    delegate.setAuthorityPrefix("ROLE_");
+                    return delegate.convert(jwt);
+                };
         converter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
         return converter;
     }

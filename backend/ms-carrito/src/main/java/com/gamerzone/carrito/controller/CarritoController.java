@@ -43,8 +43,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Validated
 @RestController
-@RequestMapping("/api/v1/cart")
-@Tag(name = "Carrito", description = "Administración del carrito de un cliente autenticado.")
+@RequestMapping({"/api/v1/cart", "/api/v1/carrito"})
+@Tag(name = "Carrito", description = "Administración del carrito del usuario autenticado.")
 @SecurityRequirement(name = "bearerAuth")
 public class CarritoController {
 
@@ -69,7 +69,7 @@ public class CarritoController {
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(implementation = CarritoResponse.class))),
             @ApiResponse(responseCode = "401", description = "JWT ausente o inválido."),
-            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE."),
+            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE o ADMINISTRADOR."),
     })
     public CarritoResponse findCart(@AuthenticationPrincipal Jwt jwt) {
         return carritoService.findCart(jwt.getSubject());
@@ -86,7 +86,7 @@ public class CarritoController {
                     content = @Content(mediaType = "application/problem+json",
                             schema = @Schema(implementation = ApiError.class))),
             @ApiResponse(responseCode = "401", description = "JWT ausente o inválido."),
-            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE."),
+            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE o ADMINISTRADOR."),
     })
     public ResponseEntity<ItemCarritoResponse> addItem(
             @AuthenticationPrincipal Jwt jwt,
@@ -106,7 +106,7 @@ public class CarritoController {
                     content = @Content(mediaType = "application/problem+json",
                             schema = @Schema(implementation = ApiError.class))),
             @ApiResponse(responseCode = "401", description = "JWT ausente o inválido."),
-            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE."),
+            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE o ADMINISTRADOR."),
     })
     public ItemCarritoResponse updateItem(
             @AuthenticationPrincipal Jwt jwt,
@@ -127,7 +127,7 @@ public class CarritoController {
                     content = @Content(mediaType = "application/problem+json",
                             schema = @Schema(implementation = ApiError.class))),
             @ApiResponse(responseCode = "401", description = "JWT ausente o inválido."),
-            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE."),
+            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE o ADMINISTRADOR."),
     })
     public ResponseEntity<Void> removeItem(
             @AuthenticationPrincipal Jwt jwt,
@@ -145,7 +145,7 @@ public class CarritoController {
             @ApiResponse(responseCode = "204",
                     description = "Carrito vaciado."),
             @ApiResponse(responseCode = "401", description = "JWT ausente o inválido."),
-            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE."),
+            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE o ADMINISTRADOR."),
     })
     public ResponseEntity<Void> clearCart(@AuthenticationPrincipal Jwt jwt) {
         carritoService.clearCart(jwt.getSubject());
@@ -161,7 +161,7 @@ public class CarritoController {
                             schema = @Schema(implementation = CouponCalculationResponse.class))),
             @ApiResponse(responseCode = "400", description = "Código de cupón inválido."),
             @ApiResponse(responseCode = "401", description = "JWT ausente o inválido."),
-            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE."),
+            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE o ADMINISTRADOR."),
             @ApiResponse(responseCode = "404", description = "Cupón inexistente o inactivo."),
             @ApiResponse(responseCode = "502", description = "Catálogo no disponible.")
     })
@@ -176,7 +176,7 @@ public class CarritoController {
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Cupón quitado."),
             @ApiResponse(responseCode = "401", description = "JWT ausente o inválido."),
-            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE.")
+            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE o ADMINISTRADOR.")
     })
     public ResponseEntity<Void> removeCoupon(@AuthenticationPrincipal Jwt jwt) {
         carritoService.removeCoupon(jwt.getSubject());
@@ -192,7 +192,7 @@ public class CarritoController {
                             schema = @Schema(implementation = CartQuoteResponse.class))),
             @ApiResponse(responseCode = "400", description = "El carrito está vacío."),
             @ApiResponse(responseCode = "401", description = "JWT ausente o inválido."),
-            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE."),
+            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE o ADMINISTRADOR."),
             @ApiResponse(responseCode = "404", description = "No existe un carrito activo."),
             @ApiResponse(responseCode = "502", description = "Catálogo no disponible.")
     })
@@ -226,7 +226,7 @@ public class CarritoController {
                             schema = @Schema(implementation = CartReservationResponse.class))),
             @ApiResponse(responseCode = "400", description = "Solicitud inválida."),
             @ApiResponse(responseCode = "401", description = "JWT ausente o inválido."),
-            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE."),
+            @ApiResponse(responseCode = "403", description = "Se requiere el rol CLIENTE o ADMINISTRADOR."),
             @ApiResponse(responseCode = "404", description = "No existe un carrito activo."),
             @ApiResponse(responseCode = "409", description = "Versión incorrecta o reserva activa.")
     })

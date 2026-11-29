@@ -168,16 +168,38 @@ class CarritoServiceTest {
         var response = service.findCart(USER_ID);
 
         assertEquals("Juego Uno", response.items().get(0).titulo());
-        assertEquals(PRODUCT_ID, response.items().get(0).productId());
+        assertEquals(PRODUCT_ID, response.items().get(0).productoId());
         assertEquals("src/img/juego-uno.jpg", response.items().get(0).imagen());
         assertEquals(25990L, response.items().get(0).precioUnitario());
         assertEquals(2, response.items().get(0).cantidad());
         assertEquals(51980L, response.items().get(0).subtotal());
         assertEquals(51980L, response.subtotal());
-        assertEquals(5198L, response.discountAmount());
+        assertEquals(5198L, response.descuento());
         assertEquals(7469L, response.includedVat());
         assertEquals(46782L, response.total());
         assertEquals(0L, response.version());
         assertEquals("GAMER10", response.coupon().code());
+    }
+
+    @Test
+    void findCartRoundsCouponDiscountToNearestPeso() {
+        Cart cart = new Cart(USER_ID);
+        cart.addItem(new CartItem(PRODUCT_ID, 1));
+        Coupon coupon = org.mockito.Mockito.mock(Coupon.class);
+        when(coupon.getCode()).thenReturn("GAMER10");
+        when(coupon.getDiscountPercent()).thenReturn(10);
+        cart.setCoupon(coupon);
+        when(cartRepository.findFirstByUserIdAndStatus(USER_ID, Cart.STATUS_ACTIVE))
+                .thenReturn(Optional.of(cart));
+        when(catalogoClient.findProduct(PRODUCT_ID))
+                .thenReturn(new CatalogoProductResponse(PRODUCT_ID, "Juego Uno", 25));
+
+        var response = service.findCart(USER_ID);
+
+        assertEquals(25L, response.subtotal());
+        assertEquals(3L, response.descuento());
+        assertEquals(22L, response.total());
+        assertEquals("GAMER10", response.coupon().code());
+        assertEquals(10, response.coupon().discountPercent());
     }
 }

@@ -24,6 +24,7 @@ import jakarta.validation.constraints.Pattern;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -50,7 +51,7 @@ public class ContactoController {
         this.contactoService = contactoService;
     }
 
-    @PostMapping("/contact-messages")
+    @PostMapping({"/contact-messages", "/contactos"})
     @Operation(
             summary = "Registrar un mensaje de contacto",
             description = "Endpoint público; si hay JWT válido asocia el mensaje a la cuenta actual.")
@@ -60,17 +61,23 @@ public class ContactoController {
                             schema = @Schema(implementation = ContactoResponse.class))),
             @ApiResponse(responseCode = "400", description = "Solicitud inválida.",
                     content = @Content(mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "429", description = "Mensaje duplicado reciente.",
+                    content = @Content(mediaType = "application/problem+json",
                             schema = @Schema(implementation = ApiError.class)))
     })
     public ResponseEntity<ContactoResponse> create(
             @Valid @RequestBody CrearContactoRequest request,
             @AuthenticationPrincipal Jwt jwt) {
         ContactoResponse response = contactoService.create(request, jwt == null ? null : jwt.getSubject());
-        return ResponseEntity.created(URI.create("/api/v1/contact-messages/" + response.id()))
+        URI location = URI.create(ServletUriComponentsBuilder.fromCurrentRequestUri()
+                .build()
+                .getPath() + "/" + response.id());
+        return ResponseEntity.created(location)
                 .body(response);
     }
 
-    @GetMapping("/admin/contact-messages")
+    @GetMapping({"/admin/contact-messages", "/contactos"})
     @Operation(
             summary = "Consultar mensajes recibidos",
             description = "Requiere ADMINISTRADOR.",
@@ -97,7 +104,19 @@ public class ContactoController {
         return contactoService.findAll(page, size, status, from, to);
     }
 
-    @PatchMapping("/admin/contact-messages/{id}/status")
+    @GetMapping({"/admin/contact-messages/{id}", "/contactos/{id}"})
+    @Operation(
+            summary = "Consultar un mensaje de contacto",
+            description = "Requiere ADMINISTRADOR.",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    public ContactoResponse findById(
+            @PathVariable
+            @Pattern(regexp = "(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+            String id) {
+        return contactoService.findById(id);
+    }
+
+    @PatchMapping({"/admin/contact-messages/{id}/status", "/contactos/{id}/estado"})
     @Operation(
             summary = "Actualizar el estado de un mensaje",
             description = "Requiere ADMINISTRADOR.",

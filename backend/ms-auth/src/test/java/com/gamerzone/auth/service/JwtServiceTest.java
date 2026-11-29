@@ -1,7 +1,6 @@
 package com.gamerzone.auth.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -53,7 +52,7 @@ class JwtServiceTest {
         assertTrue(claims.contains("\"aud\":[\"ms-catalogo\",\"ms-carrito\",\"ms-contacto\",\"ms-pedido\"]"));
         assertTrue(claims.contains("\"email\":\"ana@gmail.com\""));
         assertTrue(claims.contains("\"roles\":[\"CLIENTE\"]"));
-        assertFalse(claims.contains("\"authorities\""));
+        assertTrue(claims.contains("\"authorities\":[\"CLIENTE\"]"));
         assertEquals(600, service.expiresInSeconds());
     }
 

@@ -23,6 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ContactoService {
 
+    private static final long DUPLICATE_WINDOW_SECONDS = 60;
+
     private final ContactoMensajeRepository repository;
 
     public ContactoService(ContactoMensajeRepository repository) {
@@ -31,16 +33,36 @@ public class ContactoService {
 
     @Transactional
     public ContactoResponse create(CrearContactoRequest request, String userId) {
+        String correo = request.correo().trim().toLowerCase(Locale.ROOT);
+        String asunto = request.asunto().trim();
+        String mensajeTexto = request.mensaje().trim();
+        LocalDateTime duplicateThreshold = LocalDateTime.now(ZoneOffset.UTC)
+                .minusSeconds(DUPLICATE_WINDOW_SECONDS);
+        if (repository.existsByCorreoAndAsuntoAndMensajeAndCreadoEnAfter(
+                correo, asunto, mensajeTexto, duplicateThreshold)) {
+            throw new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "Ya se recibió un mensaje idéntico desde este correo en los últimos 60 segundos.");
+        }
         ContactoMensaje mensaje = new ContactoMensaje(
                 request.nombre().trim(),
-                request.correo().trim().toLowerCase(Locale.ROOT),
-                request.asunto().trim(),
-                request.mensaje().trim());
+                correo,
+                asunto,
+                mensajeTexto);
         if (userId != null) {
             mensaje.setUserId(normalizeUuid(userId));
         }
         ContactoMensaje saved = repository.saveAndFlush(mensaje);
         return ContactoResponse.fromEntity(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public ContactoResponse findById(String id) {
+        return repository.findById(normalizeUuid(id))
+                .map(ContactoResponse::fromEntity)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "No se encontró el mensaje de contacto."));
     }
 
     @Transactional(readOnly = true)

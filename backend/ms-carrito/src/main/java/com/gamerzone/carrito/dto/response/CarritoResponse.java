@@ -13,7 +13,7 @@ public record CarritoResponse(
         @Schema(description = "Subtotal en pesos chilenos.")
         Long subtotal,
         @Schema(description = "Descuento aplicado en pesos chilenos.")
-        Long discountAmount,
+        Long descuento,
         @Schema(description = "IVA incluido informativo en pesos chilenos.")
         Long includedVat,
         @Schema(description = "Total en pesos chilenos.")

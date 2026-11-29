@@ -55,7 +55,8 @@ public class JwtService {
                 "iat", issuedAt.getEpochSecond(),
                 "exp", issuedAt.plusSeconds(expiresInSeconds).getEpochSecond(),
                 "jti", UUID.randomUUID().toString(),
-                "roles", List.of(usuario.getRol()));
+                "roles", List.of(usuario.getRol()),
+                "authorities", List.of(usuario.getRol()));
         try {
             String signingInput = encode(header) + "." + encode(claims);
             Signature signature = Signature.getInstance("SHA256withRSA");

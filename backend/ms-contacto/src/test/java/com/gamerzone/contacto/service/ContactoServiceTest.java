@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -74,6 +76,23 @@ class ContactoServiceTest {
                 "Sara Morales", "sara@gmail.com", "Consulta", "Mensaje"), USER_ID.toUpperCase());
 
         assertEquals(USER_ID, response.userId());
+    }
+
+    @Test
+    void duplicateMessageFromSameEmailWithinWindowIsRejected() {
+        when(repository.existsByCorreoAndAsuntoAndMensajeAndCreadoEnAfter(
+                org.mockito.ArgumentMatchers.eq("sara@gmail.com"),
+                org.mockito.ArgumentMatchers.eq("Consulta"),
+                org.mockito.ArgumentMatchers.eq("Mensaje"),
+                any(LocalDateTime.class))).thenReturn(true);
+
+        ResponseStatusException error = assertThrows(
+                ResponseStatusException.class,
+                () -> service.create(new CrearContactoRequest(
+                        "Sara Morales", " SARA@GMAIL.COM ", " Consulta ", " Mensaje "), null));
+
+        assertEquals(429, error.getStatusCode().value());
+        verify(repository, never()).saveAndFlush(any(ContactoMensaje.class));
     }
 
     @Test

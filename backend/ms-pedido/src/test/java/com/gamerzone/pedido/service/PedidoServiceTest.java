@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 
 import java.util.List;
 import java.util.Optional;
@@ -99,8 +100,47 @@ class PedidoServiceTest {
     }
 
     @Test
+    void reusingKeyWithAnotherQuoteIsRejectedBeforeCheckout() {
+        when(idempotenciaRepository.findById(new PedidoIdempotenciaId(CLIENTE, CLAVE)))
+                .thenReturn(Optional.of(new PedidoIdempotencia(CLIENTE, CLAVE, 7,
+                        PedidoFingerprint.sha256("cotizacion-1"), PEDIDO_ID)));
+
+        ApiException error = assertThrows(ApiException.class, () -> service.create(
+                CLIENTE, "jwt", CLAVE, new CrearPedidoRequest(7L, "cotizacion-2")));
+
+        assertEquals("IDEMPOTENCY_KEY_REUSED", error.code());
+        verifyNoInteractions(carritoClient, catalogoClient, pedidoWriter);
+    }
+
+    @Test
+    void idempotencyKeyOwnedByAnotherUserIsRejectedBeforeCheckout() {
+        String otherCustomer = "99999999-9999-4999-8999-999999999999";
+        when(idempotenciaRepository.findById(new PedidoIdempotenciaId(CLIENTE, CLAVE)))
+                .thenReturn(Optional.empty());
+        when(idempotenciaRepository.findById_IdempotencyKey(CLAVE))
+                .thenReturn(Optional.of(new PedidoIdempotencia(
+                        otherCustomer, CLAVE, 7, PedidoFingerprint.sha256("cotizacion-1"), PEDIDO_ID)));
+
+        ApiException error = assertThrows(ApiException.class, () -> service.create(
+                CLIENTE, "jwt", CLAVE, new CrearPedidoRequest(7L, "cotizacion-1")));
+
+        assertEquals("IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_USER", error.code());
+        verifyNoInteractions(carritoClient, catalogoClient, pedidoWriter);
+    }
+
+    @Test
+    void invalidIdempotencyKeyIsRejectedBeforeDatabaseOrCheckout() {
+        ApiException error = assertThrows(ApiException.class, () -> service.create(
+                CLIENTE, "jwt", "not-a-uuid", new CrearPedidoRequest(7L, "cotizacion-1")));
+
+        assertEquals("INVALID_IDEMPOTENCY_KEY", error.code());
+        verifyNoInteractions(idempotenciaRepository, carritoClient, catalogoClient, pedidoWriter);
+    }
+
+    @Test
     void checkoutSnapshotsCatalogPricesAndStoresIdempotencyData() {
         when(idempotenciaRepository.findById(new PedidoIdempotenciaId(CLIENTE, CLAVE))).thenReturn(Optional.empty());
+        when(idempotenciaRepository.findById_IdempotencyKey(CLAVE)).thenReturn(Optional.empty());
         when(carritoClient.validateQuote("jwt", 7L, "cotizacion-1"))
                 .thenReturn(new QuoteValidationResponse(
                         7L,
@@ -139,6 +179,7 @@ class PedidoServiceTest {
     @Test
     void emptyCartIsRejectedWithoutSavingAnOrder() {
         when(idempotenciaRepository.findById(new PedidoIdempotenciaId(CLIENTE, CLAVE))).thenReturn(Optional.empty());
+        when(idempotenciaRepository.findById_IdempotencyKey(CLAVE)).thenReturn(Optional.empty());
         when(carritoClient.validateQuote("jwt", 7L, "cotizacion-1"))
                 .thenReturn(new QuoteValidationResponse(7L, null, List.of(), null));
 
@@ -154,6 +195,7 @@ class PedidoServiceTest {
     void couponSnapshotDiscountIsRoundedFromQuoteSubtotal() {
         when(idempotenciaRepository.findById(new PedidoIdempotenciaId(CLIENTE, CLAVE)))
                 .thenReturn(Optional.empty());
+        when(idempotenciaRepository.findById_IdempotencyKey(CLAVE)).thenReturn(Optional.empty());
         when(carritoClient.validateQuote("jwt", 7L, "cotizacion-1"))
                 .thenReturn(new QuoteValidationResponse(
                         7L,
@@ -170,6 +212,13 @@ class PedidoServiceTest {
                 CLIENTE, "jwt", CLAVE, new CrearPedidoRequest(7L, "cotizacion-1"));
 
         assertEquals(23391, response.total());
+        ArgumentCaptor<Pedido> saved = ArgumentCaptor.forClass(Pedido.class);
+        verify(pedidoWriter).save(saved.capture(), eq(CLAVE), eq(7L),
+                eq(PedidoFingerprint.sha256("cotizacion-1")), eq("reservation-1"));
+        var couponSnapshot = (com.gamerzone.pedido.entity.PedidoCouponSnapshot)
+                ReflectionTestUtils.getField(saved.getValue(), "couponSnapshot");
+        assertEquals("GAMER10", couponSnapshot.getCode());
+        assertEquals(10, couponSnapshot.getDiscountPercent());
     }
 
     @Test
@@ -188,9 +237,20 @@ class PedidoServiceTest {
     }
 
     @Test
+    void customerOrderListingIsScopedToAuthenticatedCustomerId() {
+        when(pedidoRepository.findByCustomerId(eq(CLIENTE), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        service.findMine(CLIENTE, 0, 20);
+
+        verify(pedidoRepository).findByCustomerId(eq(CLIENTE), any(Pageable.class));
+    }
+
+    @Test
     void confirmationFailurePreservesSavedOrder() {
         when(idempotenciaRepository.findById(new PedidoIdempotenciaId(CLIENTE, CLAVE)))
                 .thenReturn(Optional.empty());
+        when(idempotenciaRepository.findById_IdempotencyKey(CLAVE)).thenReturn(Optional.empty());
         when(carritoClient.validateQuote("jwt", 7L, "cotizacion-1"))
                 .thenReturn(new QuoteValidationResponse(
                         7L,
@@ -215,6 +275,30 @@ class PedidoServiceTest {
                 any(Pedido.class), eq(CLAVE), eq(7L),
                 eq(PedidoFingerprint.sha256("cotizacion-1")), eq("reservation-1"));
         verify(carritoClient, never()).releaseReservation("jwt", "reservation-1");
+    }
+
+    @Test
+    void persistenceFailureReleasesReservationFromCart() {
+        when(idempotenciaRepository.findById(new PedidoIdempotenciaId(CLIENTE, CLAVE)))
+                .thenReturn(Optional.empty());
+        when(idempotenciaRepository.findById_IdempotencyKey(CLAVE)).thenReturn(Optional.empty());
+        when(carritoClient.validateQuote("jwt", 7L, "cotizacion-1"))
+                .thenReturn(new QuoteValidationResponse(
+                        7L, null,
+                        List.of(new QuoteValidationResponse.QuoteItemSnapshot(
+                                PRODUCTO_1, 1, "Juego Uno", 1000)),
+                        null));
+        when(carritoClient.createReservation("jwt", 7L, CLAVE))
+                .thenReturn(new ReservationResponse("reservation-1", 7L, "ACTIVE", null));
+        doThrow(new IllegalStateException("Oracle no disponible"))
+                .when(pedidoWriter).save(any(Pedido.class), anyString(), anyLong(), anyString(), anyString());
+
+        assertThrows(IllegalStateException.class, () -> service.create(
+                CLIENTE, "jwt", CLAVE, new CrearPedidoRequest(7L, "cotizacion-1")));
+
+        verify(carritoClient).releaseReservation("jwt", "reservation-1");
+        verify(carritoClient, never()).consumeQuote(anyString(), anyLong(), anyString());
+        verify(carritoClient, never()).completeReservation(anyString(), anyString());
     }
 
     private static Pedido storedOrder() {
