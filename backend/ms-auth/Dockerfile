@@ -10,5 +10,5 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /workspace/target/auth-*.jar /app/app.jar
 USER 10001:10001
-EXPOSE 8084
+EXPOSE 8082
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

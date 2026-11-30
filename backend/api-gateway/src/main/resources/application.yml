@@ -145,3 +145,11 @@ springdoc:
       - name: ms-contacto
         url: /v3/api-docs/ms-contacto
     urls-primary-name: ms-auth
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
