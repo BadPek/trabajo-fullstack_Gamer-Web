@@ -20,11 +20,19 @@ class MediaPathValidatorTests {
         assertTrue(isValid("https://cdn.example.com/image%20one.png"));
         assertTrue(isValid("https://cdn.example.com/game+cover.png"));
         assertTrue(isValid("https://cdn.example.com/game%2Bcover.png"));
+        assertTrue(isValid("media/550e8400-e29b-41d4-a716-446655440000.png"));
+        assertTrue(isValid("media/550e8400-e29b-41d4-a716-446655440000.jpg"));
+        assertTrue(isValid("media/550e8400-e29b-41d4-a716-446655440000.webp"));
     }
 
     @Test
     void rejectsPathsOutsideSrcAndAbsolutePaths() {
         assertFalse(isValid("images/game.png"));
+        assertFalse(isValid("media/../x.png"));
+        assertFalse(isValid("media/x.png"));
+        assertFalse(isValid("media/550e8400-e29b-41d4-a716-446655440000.gif"));
+        assertFalse(isValid("media/550E8400-E29B-41D4-A716-446655440000.png"));
+        assertFalse(isValid("media/%2e%2e/x.png"));
         assertFalse(isValid("../images/game.png"));
         assertFalse(isValid("/src/images/game.png"));
         assertFalse(isValid("C:/src/images/game.png"));

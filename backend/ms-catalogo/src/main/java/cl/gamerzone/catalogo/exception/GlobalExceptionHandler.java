@@ -27,6 +27,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -93,6 +96,26 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleMethodNotAllowed(HttpServletRequest request) {
         return problem(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
                 "El método HTTP no está permitido para este recurso.", request, List.of());
+    }
+
+    @ExceptionHandler(MediaException.class)
+    public ResponseEntity<ApiError> handleMedia(
+            MediaException exception,
+            HttpServletRequest request) {
+        return problem(exception.getStatus(), exception.getCode(),
+                exception.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleMaxUploadSizeExceeded(HttpServletRequest request) {
+        return problem(HttpStatusCode.valueOf(413), "PAYLOAD_TOO_LARGE",
+                "El archivo excede el tamaño máximo permitido de 5 MB.", request, List.of());
+    }
+
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
+    public ResponseEntity<ApiError> handleMultipartError(HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_MEDIA",
+                "La solicitud multipart debe incluir el archivo en el campo 'file'.", request, List.of());
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
@@ -184,6 +207,9 @@ public class GlobalExceptionHandler {
     }
 
     private String spanishTitle(HttpStatusCode statusCode) {
+        if (statusCode.value() == 413) {
+            return "Archivo demasiado grande";
+        }
         HttpStatus status = HttpStatus.resolve(statusCode.value());
         if (status == null) {
             return statusCode.is4xxClientError() ? "Error en la solicitud" : "Error del servidor";

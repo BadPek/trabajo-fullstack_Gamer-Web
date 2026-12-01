@@ -9,15 +9,22 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.regex.Pattern;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
 public class MediaPathValidator implements ConstraintValidator<MediaPath, String> {
 
+    private static final Pattern UPLOADED_MEDIA_PATTERN = Pattern.compile(
+            "^media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$");
+
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {
         if (value == null || value.isBlank()) {
+            return true;
+        }
+        if (UPLOADED_MEDIA_PATTERN.matcher(value).matches()) {
             return true;
         }
         if (containsControlCharacter(value) || value.contains("\\")) {
