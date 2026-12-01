@@ -168,13 +168,13 @@ class CarritoServiceTest {
         var response = service.findCart(USER_ID);
 
         assertEquals("Juego Uno", response.items().get(0).titulo());
-        assertEquals(PRODUCT_ID, response.items().get(0).productoId());
+        assertEquals(PRODUCT_ID, response.items().get(0).productId());
         assertEquals("src/img/juego-uno.jpg", response.items().get(0).imagen());
         assertEquals(25990L, response.items().get(0).precioUnitario());
         assertEquals(2, response.items().get(0).cantidad());
         assertEquals(51980L, response.items().get(0).subtotal());
         assertEquals(51980L, response.subtotal());
-        assertEquals(5198L, response.descuento());
+        assertEquals(5198L, response.discountAmount());
         assertEquals(7469L, response.includedVat());
         assertEquals(46782L, response.total());
         assertEquals(0L, response.version());
@@ -197,7 +197,7 @@ class CarritoServiceTest {
         var response = service.findCart(USER_ID);
 
         assertEquals(25L, response.subtotal());
-        assertEquals(3L, response.descuento());
+        assertEquals(3L, response.discountAmount());
         assertEquals(22L, response.total());
         assertEquals("GAMER10", response.coupon().code());
         assertEquals(10, response.coupon().discountPercent());

@@ -26,6 +26,8 @@ spring:
                   - X-CSRF-TOKEN
                   - Idempotency-Key
                 allowCredentials: true
+          default-filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
           routes:
             - id: auth-login-rate-limit
               uri: lb://MS-AUTH
