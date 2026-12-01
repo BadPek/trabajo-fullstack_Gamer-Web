@@ -5,12 +5,12 @@ import { listarJuegos } from '@/services/catalogoApi';
 
 const offers = [
   {
-    image: '/src/img/elden_ring.jpg',
+    image: '/src/img/banners/gta6-proximamente.jpg',
     title: 'Grandes Ofertas de Temporada',
     text: 'Encuentra tus videojuegos favoritos y disfruta de nuestras promociones.',
   },
   {
-    image: '/src/img/cyberpunk2077.jpeg',
+    image: '/src/img/banners/tienda-retro.jpg',
     title: 'Títulos Galardonados y Accesorios Pro',
     text: 'Lo mejor de la industria gamer en un solo lugar.',
   },
