@@ -1,8 +1,9 @@
 -- =====================================================================
--- ms-catalogo · pruebas aisladas de V1 en Oracle 21c
+-- ms-catalogo · pruebas aisladas de V1 y V2 en Oracle 21c
 --
 -- Ejecutar conectado como GZ_PRUEBA_BACKEND (esquema desechable), DESPUÉS
--- de haber ejecutado ahí V1__create_catalog_schema.sql.
+-- de haber ejecutado ahí V1__create_catalog_schema.sql y
+-- V2__seed_catalog_products.sql.
 --
 -- No ejecutar en MS_CATALOGO. Los datos de prueba se revierten con ROLLBACK,
 -- así que el script se puede repetir. Resultado esperado: "0 fallas".
@@ -83,7 +84,15 @@ DECLARE
             || p_fecha || ', ' || p_status || ')';
     END;
 BEGIN
-    DBMS_OUTPUT.PUT_LINE('== Pruebas V1 ms-catalogo en el esquema ' || USER || ' ==');
+    DBMS_OUTPUT.PUT_LINE('== Pruebas V1-V2 ms-catalogo en el esquema ' || USER || ' ==');
+    --
+    -- 0. Semilla inicial (V2)
+    SELECT COUNT(*) INTO v_n FROM products WHERE status = 'ACTIVE';
+    marcar('semilla V2: 6 productos ACTIVE cargados', v_n = 6, 'encontrados: ' || v_n);
+    SELECT COUNT(*) INTO v_n FROM product_media WHERE media_role = 'COVER' AND position = 0;
+    marcar('semilla V2: 6 portadas COVER en posicion 0', v_n = 6, 'encontradas: ' || v_n);
+    SELECT COUNT(*) INTO v_n FROM system_requirements;
+    marcar('semilla V2: 12 filas de requisitos (MINIMUM y RECOMMENDED x 6)', v_n = 12, 'encontradas: ' || v_n);
     --
     -- 1. Catálogos de referencia (categories, companies, game_modes, languages)
     debe_aceptar('acepta categoria valida',
@@ -99,9 +108,9 @@ BEGIN
         'INSERT INTO companies (company_id, name, name_normalized) VALUES ('
         || lit(c_emp2) || q'[, 'FROMSOFTWARE', 'fromsoftware')]', -1);
     debe_aceptar('acepta modo de juego valido',
-        'INSERT INTO game_modes (mode_id, name) VALUES (' || lit(c_mod1) || q'[, 'Un jugador')]');
+        'INSERT INTO game_modes (mode_id, name) VALUES (' || lit(c_mod1) || q'[, 'Modo prueba')]');
     debe_rechazar('rechaza modo de juego repetido',
-        'INSERT INTO game_modes (mode_id, name) VALUES (' || lit(c_mod2) || q'[, 'Un jugador')]', -1);
+        'INSERT INTO game_modes (mode_id, name) VALUES (' || lit(c_mod2) || q'[, 'Modo prueba')]', -1);
     debe_aceptar('acepta idioma valido',
         'INSERT INTO languages (language_id, name) VALUES (' || lit(c_lan1) || q'[, 'Espanol')]');
     debe_rechazar('rechaza idioma repetido',
@@ -262,7 +271,7 @@ BEGIN
     DBMS_OUTPUT.PUT_LINE('== Resultado: ' || v_ok || ' OK, ' || v_fallas
         || ' fallas (datos de prueba revertidos) ==');
     IF v_fallas = 0 THEN
-        DBMS_OUTPUT.PUT_LINE('V1 de ms-catalogo validada.');
+        DBMS_OUTPUT.PUT_LINE('V1-V2 de ms-catalogo validadas.');
     END IF;
 END;
 /
