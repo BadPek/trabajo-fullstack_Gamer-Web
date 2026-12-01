@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ProductGrid } from '@/components/organisms/ProductGrid/ProductGrid';
-import { juegosData } from '@/data/juegosData';
+import { listarJuegos } from '@/services/catalogoApi';
 
 const offers = [
   {
@@ -21,8 +21,38 @@ const WELCOME_COUPON_KEY = 'gz_bienvenida_cupon_mostrada';
 export const HomePage = ({ onAddToCart }) => {
   const [activeOffer, setActiveOffer] = useState(0);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [juegos, setJuegos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const welcomeDialogRef = useRef(null);
   const welcomeCloseRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(false);
+
+    listarJuegos()
+      .then((data) => {
+        if (!cancelled) {
+          setJuegos(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (sessionStorage.getItem(WELCOME_COUPON_KEY)) return undefined;
@@ -176,11 +206,19 @@ export const HomePage = ({ onAddToCart }) => {
           </Link>
         </div>
 
-        <ProductGrid
-          products={juegosData}
-          onAddToCart={onAddToCart}
-          columnClassName="col-12 col-sm-6 col-lg-3"
-        />
+        {loading ? (
+          <p className="text-muted">Cargando...</p>
+        ) : error ? (
+          <div className="alert alert-danger" role="alert">
+            No se pudo cargar el catálogo. Intenta más tarde.
+          </div>
+        ) : (
+          <ProductGrid
+            products={juegos}
+            onAddToCart={onAddToCart}
+            columnClassName="col-12 col-sm-6 col-lg-3"
+          />
+        )}
       </section>
     </>
   );

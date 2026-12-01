@@ -1,13 +1,70 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { obtenerJuego } from '@/services/catalogoApi';
 import { DetailPage } from './DetailPage';
 
-//npm test  --run src\pages\DetailPage.test.jsx
+vi.mock('@/services/catalogoApi', () => ({
+  obtenerJuego: vi.fn(),
+}));
 
+const ELDEN_UUID = 'a5000000-0000-4000-8000-000000000001';
+const CYBERPUNK_UUID = 'a5000000-0000-4000-8000-000000000002';
 
-const renderDetailPage = (onAddToCart, path = '/detalle/1') => render(
+const mockEldenRing = {
+  id: ELDEN_UUID,
+  titulo: 'Elden Ring',
+  precio: 59990,
+  categoria: 'Action RPG / Fantasía Oscura',
+  imagen: 'src/img/elden_ring.jpg',
+  descripcion_corta: 'Álzate, Sinluz.',
+  video: null,
+  galeria: [
+    'src/img/elden_ring.jpg',
+    'https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=800&fit=crop',
+  ],
+  acerca_de: '<p>Un vasto mundo de fantasía.</p><script>window.__xss = true;</script>',
+  detalles: {
+    desarrollador: 'FromSoftware Inc.',
+    editor: 'Bandai Namco Entertainment',
+    fecha: '25 Feb 2022',
+    modos: 'Un jugador, Cooperativo en línea',
+    idiomas: 'Español, Inglés',
+  },
+  requisitos: {
+    minimos: {
+      so: 'Windows 10 (64-bit)',
+      procesador: 'Intel Core i5-8400',
+      memoria: '12 GB de RAM',
+      graficos: 'NVIDIA GeForce GTX 1060',
+      directx: 'Versión 12',
+      almacenamiento: '60 GB',
+    },
+    recomendados: {
+      so: 'Windows 11 (64-bit)',
+      procesador: 'Intel Core i7-8700K',
+      memoria: '16 GB de RAM',
+      graficos: 'NVIDIA GeForce GTX 1070',
+      directx: 'Versión 12',
+      almacenamiento: '60 GB SSD',
+    },
+  },
+};
+
+const mockCyberpunk = {
+  ...mockEldenRing,
+  id: CYBERPUNK_UUID,
+  titulo: 'Cyberpunk 2077',
+  video: 'https://cdn.akamai.steamstatic.com/steam/apps/256805177/movie480_vp9.webm',
+  detalles: {
+    ...mockEldenRing.detalles,
+    desarrollador: 'CD PROJEKT RED',
+    fecha: '10 Dic 2020',
+  },
+};
+
+const renderDetailPage = (onAddToCart, path = `/detalle/${ELDEN_UUID}`) => render(
   <MemoryRouter initialEntries={[path]}>
     <Routes>
       <Route path="/detalle/:id" element={<DetailPage onAddToCart={onAddToCart} />} />
@@ -16,27 +73,51 @@ const renderDetailPage = (onAddToCart, path = '/detalle/1') => render(
 );
 
 describe('DetailPage', () => {
-  it('muestra la ficha técnica y los requisitos del juego seleccionado', () => {
-    renderDetailPage(vi.fn());
-
-    expect(screen.getByRole('heading', { name: 'Elden Ring' })).toBeInTheDocument();
-    // cambiar por expect(screen.getByText('Desarrollador inexistente')).toBeInTheDocument();
-    expect(screen.getByText('FromSoftware Inc.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Requisitos del Sistema' })).toBeInTheDocument();
+  beforeEach(() => {
+    obtenerJuego.mockImplementation(async (id) => {
+      if (id === ELDEN_UUID) return mockEldenRing;
+      if (id === CYBERPUNK_UUID) return mockCyberpunk;
+      return null;
+    });
   });
 
-  it('no muestra un tráiler cuando el juego no tiene uno disponible', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('muestra Cargando... mientras obtiene el detalle', () => {
+    obtenerJuego.mockReturnValue(new Promise(() => {}));
     renderDetailPage(vi.fn());
 
+    expect(screen.getByText('Cargando...')).toBeInTheDocument();
+  });
+
+  it('muestra la ficha técnica, requisitos y sanitiza acerca_de usando el UUID', async () => {
+    const { container } = renderDetailPage(vi.fn());
+
+    expect(await screen.findByRole('heading', { name: 'Elden Ring' })).toBeInTheDocument();
+    expect(obtenerJuego).toHaveBeenCalledWith(ELDEN_UUID);
+    expect(screen.getByText('FromSoftware Inc.')).toBeInTheDocument();
+    expect(screen.getByText('25 Feb 2022')).toBeInTheDocument();
+    expect(screen.getByText('Un jugador, Cooperativo en línea')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Requisitos del Sistema' })).toBeInTheDocument();
+    expect(screen.getByText('Un vasto mundo de fantasía.')).toBeInTheDocument();
+    expect(container.querySelector('script')).toBeNull();
+  });
+
+  it('no muestra un tráiler cuando el juego no tiene uno disponible', async () => {
+    renderDetailPage(vi.fn());
+
+    expect(await screen.findByRole('img', { name: 'Captura 1' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mostrar Tráiler' })).not.toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Captura 1' })).toBeInTheDocument();
   });
 
   it('permite seleccionar una imagen de la galería', async () => {
     const user = userEvent.setup();
     renderDetailPage(vi.fn());
-    // cambiar por expect(screen.getByRole('img', { name: 'Captura 99' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Mostrar Captura 2' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Mostrar Captura 2' }));
 
     expect(screen.getByRole('img', { name: 'Captura 2' })).toBeInTheDocument();
   });
@@ -46,34 +127,38 @@ describe('DetailPage', () => {
     const onAddToCart = vi.fn();
     renderDetailPage(onAddToCart);
 
-    await user.click(screen.getByRole('button', { name: 'Aumentar cantidad' }));
+    await user.click(await screen.findByRole('button', { name: 'Aumentar cantidad' }));
     await user.click(screen.getByRole('button', { name: /Añadir al carrito/i }));
 
-    // cambiar el 2 de abajo por un 3, + cantidad
     expect(onAddToCart).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 1, titulo: 'Elden Ring' }),
+      expect.objectContaining({ id: ELDEN_UUID, titulo: 'Elden Ring' }),
       2
     );
   });
 
   it('permite seleccionar y visualizar el tráiler disponible', async () => {
     const user = userEvent.setup();
-    renderDetailPage(vi.fn(), '/detalle/2');
+    renderDetailPage(vi.fn(), `/detalle/${CYBERPUNK_UUID}`);
 
-    await user.click(screen.getByRole('button', { name: 'Mostrar Tráiler' }));
+    await user.click(await screen.findByRole('button', { name: 'Mostrar Tráiler' }));
 
     expect(screen.getByRole('button', { name: 'Mostrar Tráiler' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('Tráiler de Cyberpunk 2077')).toBeInTheDocument();
     expect(screen.getByLabelText('Tráiler de Cyberpunk 2077').querySelector('source'))
-    // cambiar .tohave... por .toHaveAttribute('src', expect.stringContaining('video-inexistente'));
       .toHaveAttribute('src', expect.stringContaining('steamstatic.com'));
   });
 
-  it('explica cuando se solicita un identificador de juego inexistente', () => {
-    renderDetailPage(vi.fn(), '/detalle/999999');
+  it('explica cuando se solicita un identificador de juego inexistente (404)', async () => {
+    renderDetailPage(vi.fn(), '/detalle/00000000-0000-4000-8000-999999999999');
 
-    expect(screen.getByText(/No encontramos ese juego/)).toBeInTheDocument();
-    // cambiar enlace /productos por /catalogo
+    expect(await screen.findByText(/No encontramos ese juego/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Volver al catálogo' })).toHaveAttribute('href', '/productos');
+  });
+
+  it('muestra aviso cuando la API falla', async () => {
+    obtenerJuego.mockRejectedValue(new Error('Server error'));
+    renderDetailPage(vi.fn());
+
+    expect(await screen.findByText('No se pudo cargar el catálogo. Intenta más tarde.')).toBeInTheDocument();
   });
 });

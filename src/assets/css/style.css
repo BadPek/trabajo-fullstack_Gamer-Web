@@ -285,6 +285,10 @@ footer a:hover {
   max-width: 140px;
 }
 
+.detail-about {
+  white-space: pre-line;
+}
+
 .media-thumbnail {
   width: 100%;
   height: 70px;

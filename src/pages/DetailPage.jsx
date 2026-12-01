@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { juegosData } from '@/data/juegosData';
+import DOMPurify from 'dompurify';
+import { obtenerJuego } from '@/services/catalogoApi';
 import { SystemRequirements } from '@/components/organisms/SystemRequirements/SystemRequirements';
 import { Button } from '@/components/atoms/Button/Button';
 import { Badge } from '@/components/atoms/Badge/Badge';
@@ -9,16 +10,55 @@ import { getImageUrl } from '@/utils/imageUtils';
 
 export const DetailPage = ({ onAddToCart }) => {
   const { id } = useParams();
-  const juego = juegosData.find((item) => item.id === Number(id));
+  const [juego, setJuego] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedMedia, setSelectedMedia] = useState(null);
   const [added, setAdded] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     setQuantity(1);
     setSelectedMedia(null);
     setAdded(false);
+    setLoading(true);
+    setError(false);
+    setJuego(null);
+
+    obtenerJuego(id)
+      .then((data) => {
+        if (!cancelled) {
+          setJuego(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
+
+  if (loading) {
+    return <p className="text-muted">Cargando...</p>;
+  }
+
+  if (error) {
+    return (
+      <div className="alert alert-danger" role="alert">
+        No se pudo cargar el catálogo. Intenta más tarde.
+      </div>
+    );
+  }
 
   if (!juego) {
     return (
@@ -141,7 +181,10 @@ export const DetailPage = ({ onAddToCart }) => {
             <h2 className="h3 text-purple fw-bold mb-4 pb-2 border-bottom border-purple">
               <i className="bi bi-info-circle me-2"></i>Acerca de este juego
             </h2>
-            <div className="text-secondary leading-relaxed" dangerouslySetInnerHTML={{ __html: juego.acerca_de }} />
+            <div
+              className="text-secondary leading-relaxed detail-about"
+              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(juego.acerca_de || '') }}
+            />
           </div>
         </div>
         <div className="col-12 col-lg-4">

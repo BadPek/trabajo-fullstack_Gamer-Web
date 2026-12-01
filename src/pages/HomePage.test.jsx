@@ -1,21 +1,45 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserRouter } from 'react-router-dom';
-import { juegosData } from '@/data/juegosData';
+import { listarJuegos } from '@/services/catalogoApi';
 import { HomePage } from './HomePage';
 
+vi.mock('@/services/catalogoApi', () => ({
+  listarJuegos: vi.fn(),
+}));
 
-//npm test --run src\pages\HomePage.test.jsx
-
+const mockJuegos = [
+  {
+    id: 'a5000000-0000-4000-8000-000000000001',
+    titulo: 'Elden Ring',
+    precio: 59990,
+    categoria: 'Action RPG / Fantasía Oscura',
+    imagen: 'src/img/elden_ring.jpg',
+    descripcion_corta: 'Álzate, Sinluz.',
+  },
+  {
+    id: 'a5000000-0000-4000-8000-000000000002',
+    titulo: 'Cyberpunk 2077',
+    precio: 49990,
+    categoria: 'RPG / Mundo Abierto Futurista',
+    imagen: 'src/img/cyberpunk2077.jpeg',
+    descripcion_corta: 'Bienvenido a Night City.',
+  },
+];
 
 describe('HomePage', () => {
+  beforeEach(() => {
+    listarJuegos.mockResolvedValue(mockJuegos);
+  });
+
   afterEach(() => {
     cleanup();
     sessionStorage.removeItem('gz_bienvenida_cupon_mostrada');
     vi.useRealTimers();
+    vi.clearAllMocks();
   });
 
-  it('muestra ofertas navegables y los juegos destacados', () => {
+  it('muestra ofertas navegables y los juegos destacados cargados desde la API', async () => {
     render(
       <BrowserRouter>
         <HomePage onAddToCart={vi.fn()} />
@@ -27,13 +51,36 @@ describe('HomePage', () => {
     expect(screen.getByRole('button', { name: 'Mostrar oferta 1' })).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('button', { name: 'Mostrar oferta 2' })).toHaveAttribute('aria-current', 'false');
     expect(screen.getByText('Destacados Gamer')).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Catálogo de videojuegos' })).toBeInTheDocument();
-    expect(screen.getAllByTestId(/^product-card-/)).toHaveLength(juegosData.length);
-    // añadir
-    // expect(screen.getByRole('heading', { name: 'Oferta inexistente' })).toBeInTheDocument();
+
+    expect(await screen.findByRole('list', { name: 'Catálogo de videojuegos' })).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^product-card-/)).toHaveLength(mockJuegos.length);
   });
 
-  it('muestra el cupón GAMER10 después de 800 ms y permite cerrarlo', () => {
+  it('muestra estado de carga mientras responde la API', () => {
+    listarJuegos.mockReturnValue(new Promise(() => {}));
+
+    render(
+      <BrowserRouter>
+        <HomePage onAddToCart={vi.fn()} />
+      </BrowserRouter>
+    );
+
+    expect(screen.getByText('Cargando...')).toBeInTheDocument();
+  });
+
+  it('muestra un aviso cuando la API falla', async () => {
+    listarJuegos.mockRejectedValue(new Error('Network error'));
+
+    render(
+      <BrowserRouter>
+        <HomePage onAddToCart={vi.fn()} />
+      </BrowserRouter>
+    );
+
+    expect(await screen.findByText('No se pudo cargar el catálogo. Intenta más tarde.')).toBeInTheDocument();
+  });
+
+  it('muestra el cupón GAMER10 después de 800 ms y permite cerrarlo', async () => {
     vi.useFakeTimers();
     render(
       <BrowserRouter>
@@ -41,7 +88,9 @@ describe('HomePage', () => {
       </BrowserRouter>
     );
 
-    act(() => vi.advanceTimersByTime(800));
+    await act(async () => {
+      vi.advanceTimersByTime(800);
+    });
 
     expect(screen.getByRole('dialog', { name: 'Una oferta para tu próxima partida' })).toBeInTheDocument();
     expect(screen.getByLabelText('Cupón GAMER10')).toHaveTextContent('GAMER10');
@@ -51,7 +100,7 @@ describe('HomePage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('no vuelve a mostrar el modal durante la misma sesión', () => {
+  it('no vuelve a mostrar el modal durante la misma sesión', async () => {
     vi.useFakeTimers();
     const renderHome = () => render(
       <BrowserRouter>
@@ -60,25 +109,30 @@ describe('HomePage', () => {
     );
     const firstRender = renderHome();
 
-    act(() => vi.advanceTimersByTime(800));
+    await act(async () => {
+      vi.advanceTimersByTime(800);
+    });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     firstRender.unmount();
 
     renderHome();
-    act(() => vi.advanceTimersByTime(800));
+    await act(async () => {
+      vi.advanceTimersByTime(800);
+    });
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('cambia la oferta con los controles y los indicadores', () => {
+  it('cambia la oferta con los controles y los indicadores', async () => {
     render(
       <BrowserRouter>
         <HomePage onAddToCart={vi.fn()} />
       </BrowserRouter>
     );
 
+    await screen.findByRole('list', { name: 'Catálogo de videojuegos' });
+
     fireEvent.click(screen.getByRole('button', { name: 'Oferta siguiente' }));
-    // cambiar por expect(screen.getByRole('heading', { name: 'Grandes Ofertas de Temporada' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Títulos Galardonados y Accesorios Pro' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mostrar oferta 2' })).toHaveAttribute('aria-current', 'true');
 
@@ -89,7 +143,7 @@ describe('HomePage', () => {
     expect(screen.getByRole('heading', { name: 'Títulos Galardonados y Accesorios Pro' })).toBeInTheDocument();
   });
 
-  it('avanza automáticamente a la oferta siguiente después de seis segundos', () => {
+  it('avanza automáticamente a la oferta siguiente después de seis segundos', async () => {
     vi.useFakeTimers();
     render(
       <BrowserRouter>
@@ -97,9 +151,10 @@ describe('HomePage', () => {
       </BrowserRouter>
     );
 
-    act(() => vi.advanceTimersByTime(6000));
+    await act(async () => {
+      vi.advanceTimersByTime(6000);
+    });
 
-    // cambiar por expect(screen.getByRole('heading', { name: 'Grandes Ofertas de Temporada' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Títulos Galardonados y Accesorios Pro' })).toBeInTheDocument();
   });
 });

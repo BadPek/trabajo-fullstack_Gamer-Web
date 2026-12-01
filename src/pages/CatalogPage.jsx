@@ -1,8 +1,40 @@
+import { useEffect, useState } from 'react';
 import { Badge } from '@/components/atoms/Badge/Badge';
 import { ProductGrid } from '@/components/organisms/ProductGrid/ProductGrid';
-import { juegosData } from '@/data/juegosData';
+import { listarJuegos } from '@/services/catalogoApi';
 
 export const CatalogPage = ({ onAddToCart }) => {
+  const [juegos, setJuegos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(false);
+
+    listarJuegos()
+      .then((data) => {
+        if (!cancelled) {
+          setJuegos(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <>
       <section className="bg-purple-light p-4 rounded-4 mb-4 border border-purple">
@@ -11,13 +43,23 @@ export const CatalogPage = ({ onAddToCart }) => {
             <h1 className="text-purple fw-bold mb-1">Nuestros Juegos</h1>
             <p className="text-muted mb-0">Catálogo completo de títulos físicos y digitales disponibles para despacho.</p>
           </div>
-          <Badge variant="purple" className="px-3 py-2 fs-6">
-            {juegosData.length} Juegos Disponibles
-          </Badge>
+          {!loading && !error && (
+            <Badge variant="purple" className="px-3 py-2 fs-6">
+              {juegos.length} Juegos Disponibles
+            </Badge>
+          )}
         </div>
       </section>
 
-      <ProductGrid products={juegosData} onAddToCart={onAddToCart} />
+      {loading ? (
+        <p className="text-muted">Cargando...</p>
+      ) : error ? (
+        <div className="alert alert-danger" role="alert">
+          No se pudo cargar el catálogo. Intenta más tarde.
+        </div>
+      ) : (
+        <ProductGrid products={juegos} onAddToCart={onAddToCart} />
+      )}
     </>
   );
 };
