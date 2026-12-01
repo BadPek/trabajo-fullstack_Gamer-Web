@@ -35,6 +35,11 @@ export const Footer = () => {
         </div>
         <div className="text-center pt-4 mt-4 border-top">
           <small className="text-muted">&copy; 2026 GamerZone Store - Duoc UC. Todos los derechos reservados.</small>
+          <div className="mt-2">
+            <Link to="/admin/login" className="small text-muted text-decoration-none">
+              Acceso administrador
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

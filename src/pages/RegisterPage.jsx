@@ -4,6 +4,7 @@ import { getEmailSuggestions, isAllowedEmail } from '@/utils/emailUtils';
 import { cleanRut, validateRut } from '@/utils/rutUtils';
 import { Input } from '@/components/atoms/Input/Input';
 import { FormField } from '@/components/molecules/FormField/FormField';
+import { PasswordInput } from '@/components/molecules/PasswordInput/PasswordInput';
 
 const initialForm = {
   rut: '',
@@ -158,7 +159,7 @@ export const RegisterPage = ({ onRegister }) => {
               label="Contraseña"
               required
               error={errors.pass}
-              control={<Input type="password" minLength={4} maxLength={10} autoComplete="new-password" value={form.pass} onChange={(event) => updateField('pass', event.target.value)} required />}
+              control={<PasswordInput minLength={4} maxLength={10} autoComplete="new-password" value={form.pass} onChange={(event) => updateField('pass', event.target.value)} required />}
             />
 
             <div className="row g-3 mb-3">

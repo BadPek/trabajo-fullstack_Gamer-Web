@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { getEmailSuggestions, isAllowedEmail } from '@/utils/emailUtils';
 import { Input } from '@/components/atoms/Input/Input';
 import { FormField } from '@/components/molecules/FormField/FormField';
+import { PasswordInput } from '@/components/molecules/PasswordInput/PasswordInput';
 
 export const LoginPage = ({ onLogin }) => {
   const [email, setEmail] = useState('');
@@ -75,7 +76,7 @@ export const LoginPage = ({ onLogin }) => {
               label="Contraseña"
               required
               error={errors.password}
-              control={<Input type="password" minLength={4} maxLength={10} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />}
+              control={<PasswordInput minLength={4} maxLength={10} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />}
             />
 
             <div className="alert alert-light border small text-muted mb-3 p-2 rounded-3">

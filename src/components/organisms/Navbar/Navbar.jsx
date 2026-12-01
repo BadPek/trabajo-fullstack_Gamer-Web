@@ -1,15 +1,27 @@
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/atoms/Badge/Badge';
+import { logout as logoutAdmin } from '@/services/authApi';
 
-export const Navbar = ({ cartCount = 0, currentUser, onLogout }) => {
+export const Navbar = ({ cartCount = 0, currentUser, onLogout, adminUser = null, onAdminLogout }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef(null);
   const accountMenuButtonRef = useRef(null);
+  const navigate = useNavigate();
   const closeMenu = () => {
     setMenuOpen(false);
     setAccountMenuOpen(false);
+  };
+
+  const handleAdminLogout = async () => {
+    if (onAdminLogout) {
+      await onAdminLogout();
+    } else {
+      await logoutAdmin();
+    }
+    closeMenu();
+    navigate('/');
   };
 
   useEffect(() => {
@@ -78,7 +90,21 @@ export const Navbar = ({ cartCount = 0, currentUser, onLogout }) => {
             </li>
           </ul>
           <div className="d-flex gap-2 align-items-center flex-wrap">
-            {currentUser ? (
+            {adminUser ? (
+              <>
+                <Badge variant="purple-light" className="px-2 py-1 fw-bold">Admin</Badge>
+                <Link to="/admin" className="btn btn-light btn-sm text-purple fw-bold px-3" onClick={closeMenu}>
+                  Panel
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-outline-light btn-sm px-3"
+                  onClick={handleAdminLogout}
+                >
+                  Cerrar sesión
+                </button>
+              </>
+            ) : currentUser ? (
               <div className="dropdown" ref={accountMenuRef}>
                 <button
                   ref={accountMenuButtonRef}

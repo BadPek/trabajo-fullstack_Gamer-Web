@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { MainLayout } from '@/components/templates/MainLayout/MainLayout';
 import { HomePage } from '@/pages/HomePage';
@@ -10,7 +10,17 @@ import { RegisterPage } from '@/pages/RegisterPage';
 import { AboutPage } from '@/pages/AboutPage';
 import { NewsPage } from '@/pages/NewsPage';
 import { LoginPage } from '@/pages/LoginPage';
+import { AdminLoginPage } from '@/pages/AdminLoginPage';
+import { AdminPage } from '@/pages/AdminPage';
 import { useCart } from '@/hooks/useCart';
+import {
+  getAccessToken,
+  getAdminUser,
+  logout as logoutAdmin,
+  refrescar as refrescarAdmin,
+  suscribirSesion,
+  tieneMarcaAdminActiva,
+} from '@/services/authApi';
 import { dismissStorageWarning, useStorageWarning } from '@/utils/sessionStorageUtils';
 import {
   authenticateUser,
@@ -23,7 +33,16 @@ import {
 export function App() {
   const cart = useCart();
   const [currentUser, setCurrentUser] = useState(getActiveUser);
+  const [adminUser, setAdminUser] = useState(getAdminUser);
   const storageWarning = useStorageWarning();
+
+  useEffect(() => {
+    const unsubscribe = suscribirSesion(setAdminUser);
+    if (tieneMarcaAdminActiva() && !getAccessToken()) {
+      refrescarAdmin().catch(() => {});
+    }
+    return unsubscribe;
+  }, []);
 
   const handleLogin = (email, password) => {
     const user = authenticateUser(email, password);
@@ -46,7 +65,13 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <MainLayout cartCount={cart.totalCount} currentUser={currentUser} onLogout={handleLogout}>
+      <MainLayout
+        cartCount={cart.totalCount}
+        currentUser={currentUser}
+        onLogout={handleLogout}
+        adminUser={adminUser}
+        onAdminLogout={logoutAdmin}
+      >
         {storageWarning && (
           <div className="alert alert-warning d-flex justify-content-between align-items-start gap-3" role="alert">
             <span>{storageWarning}</span>
@@ -83,6 +108,8 @@ export function App() {
           <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
           <Route path="/noticias" element={<NewsPage />} />
           <Route path="/nosotros" element={<AboutPage />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<div className="alert alert-warning">Página no encontrada.</div>} />
         </Routes>
       </MainLayout>
