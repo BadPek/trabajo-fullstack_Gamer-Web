@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MainLayout } from '@/components/templates/MainLayout/MainLayout';
+import { AdminRoute } from '@/components/templates/AdminRoute/AdminRoute';
+import { GuestRoute } from '@/components/templates/GuestRoute/GuestRoute';
+import { SesionProvider, useSesion } from '@/context/SesionContext';
 import { HomePage } from '@/pages/HomePage';
 import { CatalogPage } from '@/pages/CatalogPage';
 import { DetailPage } from '@/pages/DetailPage';
@@ -10,68 +12,18 @@ import { RegisterPage } from '@/pages/RegisterPage';
 import { AboutPage } from '@/pages/AboutPage';
 import { NewsPage } from '@/pages/NewsPage';
 import { LoginPage } from '@/pages/LoginPage';
-import { AdminLoginPage } from '@/pages/AdminLoginPage';
 import { AdminPage } from '@/pages/AdminPage';
 import { useCart } from '@/hooks/useCart';
-import {
-  getAccessToken,
-  getAdminUser,
-  logout as logoutAdmin,
-  refrescar as refrescarAdmin,
-  suscribirSesion,
-  tieneMarcaAdminActiva,
-} from '@/services/authApi';
 import { dismissStorageWarning, useStorageWarning } from '@/utils/sessionStorageUtils';
-import {
-  authenticateUser,
-  clearActiveUser,
-  getActiveUser,
-  registerUser,
-  setActiveUser,
-} from '@/utils/sessionUtils';
 
-export function App() {
+function AppContent() {
   const cart = useCart();
-  const [currentUser, setCurrentUser] = useState(getActiveUser);
-  const [adminUser, setAdminUser] = useState(getAdminUser);
+  const { usuario } = useSesion();
   const storageWarning = useStorageWarning();
-
-  useEffect(() => {
-    const unsubscribe = suscribirSesion(setAdminUser);
-    if (tieneMarcaAdminActiva() && !getAccessToken()) {
-      refrescarAdmin().catch(() => {});
-    }
-    return unsubscribe;
-  }, []);
-
-  const handleLogin = (email, password) => {
-    const user = authenticateUser(email, password);
-    if (!user) return null;
-    setActiveUser(user);
-    setCurrentUser(user);
-    return user;
-  };
-
-  const handleRegister = (user) => {
-    const result = registerUser(user);
-    if (result.user) setCurrentUser(result.user);
-    return result;
-  };
-
-  const handleLogout = () => {
-    clearActiveUser();
-    setCurrentUser(null);
-  };
 
   return (
     <BrowserRouter>
-      <MainLayout
-        cartCount={cart.totalCount}
-        currentUser={currentUser}
-        onLogout={handleLogout}
-        adminUser={adminUser}
-        onAdminLogout={logoutAdmin}
-      >
+      <MainLayout cartCount={cart.totalCount}>
         {storageWarning && (
           <div className="alert alert-warning d-flex justify-content-between align-items-start gap-3" role="alert">
             <span>{storageWarning}</span>
@@ -93,7 +45,7 @@ export function App() {
               <CartPage
                 cartItems={cart.cartItems}
                 coupon={cart.coupon}
-                currentUser={currentUser}
+                currentUser={usuario}
                 onApplyCoupon={cart.applyCoupon}
                 onClearCart={cart.clearCart}
                 onClearCoupon={cart.clearCoupon}
@@ -104,16 +56,24 @@ export function App() {
             )}
           />
           <Route path="/contacto" element={<ContactPage />} />
-          <Route path="/registro" element={<RegisterPage onRegister={handleRegister} />} />
-          <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
+          <Route path="/registro" element={<GuestRoute><RegisterPage /></GuestRoute>} />
+          <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
           <Route path="/noticias" element={<NewsPage />} />
           <Route path="/nosotros" element={<AboutPage />} />
-          <Route path="/admin/login" element={<AdminLoginPage />} />
-          <Route path="/admin" element={<AdminPage />} />
+          <Route path="/admin/login" element={<Navigate to="/login" replace />} />
+          <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
           <Route path="*" element={<div className="alert alert-warning">Página no encontrada.</div>} />
         </Routes>
       </MainLayout>
     </BrowserRouter>
+  );
+}
+
+export function App() {
+  return (
+    <SesionProvider>
+      <AppContent />
+    </SesionProvider>
   );
 }
 

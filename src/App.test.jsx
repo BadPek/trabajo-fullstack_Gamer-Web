@@ -10,12 +10,18 @@ vi.mock('@/services/catalogoApi', () => ({
 }));
 
 vi.mock('@/services/authApi', () => ({
-  ADMIN_SESSION_FLAG: 'gz_admin_activo',
+  SESSION_FLAG: 'gz_sesion_activa',
   getAccessToken: vi.fn(() => null),
-  getAdminUser: vi.fn(() => null),
-  tieneMarcaAdminActiva: vi.fn(() => sessionStorage.getItem('gz_admin_activo') === '1'),
+  getUsuario: vi.fn(() => null),
+  limpiarSesionMemoria: vi.fn(),
+  tieneMarcaSesionActiva: vi.fn(() => localStorage.getItem('gz_sesion_activa') === '1'),
   suscribirSesion: vi.fn(() => () => {}),
-  refrescar: vi.fn(() => Promise.resolve({ accessToken: 'tok', user: { correo: 'a@example.test', rol: 'ADMINISTRADOR' } })),
+  login: vi.fn(),
+  registrar: vi.fn(),
+  refrescar: vi.fn(() => Promise.resolve({
+    accessToken: 'tok',
+    user: { nombre: 'Ana', correo: 'ana@gmail.com', rol: 'CLIENTE' },
+  })),
   logout: vi.fn(() => Promise.resolve()),
 }));
 
@@ -23,6 +29,7 @@ describe('App', () => {
   afterEach(() => {
     cleanup();
     sessionStorage.clear();
+    localStorage.clear();
     dismissStorageWarning();
     vi.clearAllMocks();
   });
@@ -50,12 +57,15 @@ describe('App', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('llama refrescar() una vez al cargar la app si existe la marca gz_admin_activo', async () => {
-    sessionStorage.setItem('gz_admin_activo', '1');
+  it('llama refrescar() una vez al cargar la app si existe la marca gz_sesion_activa en localStorage', async () => {
+    localStorage.setItem('gz_sesion_activa', '1');
 
     render(<App />);
 
     expect(await screen.findByRole('list', { name: 'Catálogo de videojuegos' })).toBeInTheDocument();
     expect(refrescar).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem('gz_sesion_activa')).toBeNull();
+    expect(JSON.stringify(localStorage)).not.toContain('tok');
+    expect(JSON.stringify(sessionStorage)).not.toContain('tok');
   });
 });

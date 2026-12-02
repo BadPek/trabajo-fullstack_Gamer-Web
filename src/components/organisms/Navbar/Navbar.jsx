@@ -1,25 +1,23 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/atoms/Badge/Badge';
-import { logout as logoutAdmin } from '@/services/authApi';
+import { useSesion } from '@/context/SesionContext';
 
-export const Navbar = ({ cartCount = 0, currentUser, onLogout, adminUser = null, onAdminLogout }) => {
+export const Navbar = ({ cartCount = 0 }) => {
+  const { usuario, logout } = useSesion();
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef(null);
   const accountMenuButtonRef = useRef(null);
   const navigate = useNavigate();
+
   const closeMenu = () => {
     setMenuOpen(false);
     setAccountMenuOpen(false);
   };
 
-  const handleAdminLogout = async () => {
-    if (onAdminLogout) {
-      await onAdminLogout();
-    } else {
-      await logoutAdmin();
-    }
+  const handleLogout = async () => {
+    await logout();
     closeMenu();
     navigate('/');
   };
@@ -44,6 +42,8 @@ export const Navbar = ({ cartCount = 0, currentUser, onLogout, adminUser = null,
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [accountMenuOpen]);
+
+  const isAdmin = usuario?.rol === 'ADMINISTRADOR';
 
   return (
     <nav className="navbar navbar-expand-lg navbar-dark navbar-purple sticky-top">
@@ -90,47 +90,43 @@ export const Navbar = ({ cartCount = 0, currentUser, onLogout, adminUser = null,
             </li>
           </ul>
           <div className="d-flex gap-2 align-items-center flex-wrap">
-            {adminUser ? (
+            {usuario ? (
               <>
-                <Badge variant="purple-light" className="px-2 py-1 fw-bold">Admin</Badge>
-                <Link to="/admin" className="btn btn-light btn-sm text-purple fw-bold px-3" onClick={closeMenu}>
-                  Panel
-                </Link>
-                <button
-                  type="button"
-                  className="btn btn-outline-light btn-sm px-3"
-                  onClick={handleAdminLogout}
-                >
-                  Cerrar sesión
-                </button>
-              </>
-            ) : currentUser ? (
-              <div className="dropdown" ref={accountMenuRef}>
-                <button
-                  ref={accountMenuButtonRef}
-                  className="btn btn-outline-light btn-sm dropdown-toggle"
-                  id="account-menu-button"
-                  type="button"
-                  aria-expanded={accountMenuOpen}
-                  aria-controls="account-menu"
-                  onClick={() => setAccountMenuOpen((isOpen) => !isOpen)}
-                >
-                  Hola, {currentUser.nombre}
-                </button>
-                <div
-                  className={`dropdown-menu dropdown-menu-end ${accountMenuOpen ? 'show' : ''}`}
-                  id="account-menu"
-                >
-                  <span className="dropdown-item-text">{currentUser.correo}</span>
+                {isAdmin && (
+                  <>
+                    <Badge variant="purple-light" className="px-2 py-1 fw-bold">Admin</Badge>
+                    <Link to="/admin" className="btn btn-light btn-sm text-purple fw-bold px-3" onClick={closeMenu}>
+                      Panel
+                    </Link>
+                  </>
+                )}
+                <div className="dropdown" ref={accountMenuRef}>
                   <button
-                    className="dropdown-item"
+                    ref={accountMenuButtonRef}
+                    className="btn btn-outline-light btn-sm dropdown-toggle"
+                    id="account-menu-button"
                     type="button"
-                    onClick={() => { onLogout(); closeMenu(); }}
+                    aria-expanded={accountMenuOpen}
+                    aria-controls="account-menu"
+                    onClick={() => setAccountMenuOpen((isOpen) => !isOpen)}
                   >
-                    Cerrar sesión
+                    Hola, {usuario.nombre || usuario.correo}
                   </button>
+                  <div
+                    className={`dropdown-menu dropdown-menu-end ${accountMenuOpen ? 'show' : ''}`}
+                    id="account-menu"
+                  >
+                    <span className="dropdown-item-text">{usuario.correo}</span>
+                    <button
+                      className="dropdown-item"
+                      type="button"
+                      onClick={handleLogout}
+                    >
+                      Cerrar sesión
+                    </button>
+                  </div>
                 </div>
-              </div>
+              </>
             ) : (
               <>
                 <Link to="/login" className="btn btn-outline-light btn-sm px-3" onClick={closeMenu}>

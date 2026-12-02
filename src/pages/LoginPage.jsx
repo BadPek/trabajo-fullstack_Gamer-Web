@@ -4,37 +4,44 @@ import { getEmailSuggestions, isAllowedEmail } from '@/utils/emailUtils';
 import { Input } from '@/components/atoms/Input/Input';
 import { FormField } from '@/components/molecules/FormField/FormField';
 import { PasswordInput } from '@/components/molecules/PasswordInput/PasswordInput';
+import { useSesion } from '@/context/SesionContext';
 
-export const LoginPage = ({ onLogin }) => {
+export const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const { login } = useSesion();
   const navigate = useNavigate();
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    const nextErrors = {};
+    setSubmitError('');
 
-    if (!email.trim()) nextErrors.email = 'El correo es obligatorio.';
-    else if (email.length > 100) nextErrors.email = 'El correo no puede superar los 100 caracteres.';
-    else if (!isAllowedEmail(email.trim())) nextErrors.email = 'Solo se permiten correos @duoc.cl, @profesor.duoc.cl o @gmail.com.';
+    const nextErrors = {};
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEmail) nextErrors.email = 'El correo es obligatorio.';
+    else if (trimmedEmail.length > 100) nextErrors.email = 'El correo no puede superar los 100 caracteres.';
+    else if (!isAllowedEmail(trimmedEmail)) nextErrors.email = 'Solo se permiten correos @duoc.cl, @profesor.duoc.cl o @gmail.com.';
 
     if (!password) nextErrors.password = 'La contraseña es obligatoria.';
-    else if (password.length < 4 || password.length > 10) nextErrors.password = 'Debe tener entre 4 y 10 caracteres.';
+    else if (password.length < 12 || password.length > 128) nextErrors.password = 'Debe tener entre 12 y 128 caracteres.';
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    const result = onLogin(email.trim(), password);
-    if (!result) {
-      setErrors({
-        email: 'Correo o contraseña incorrectos. Verifica tus datos o crea una cuenta.',
-        password: 'Verifica tu contraseña.',
-      });
-      return;
+    setSubmitting(true);
+    try {
+      const result = await login(trimmedEmail, password);
+      const destination = result?.user?.rol === 'ADMINISTRADOR' ? '/admin' : '/';
+      navigate(destination, { replace: true });
+    } catch (error) {
+      setSubmitError(error?.message || 'No se pudo iniciar sesión.');
+    } finally {
+      setSubmitting(false);
     }
-
-    navigate('/', { replace: true });
   };
 
   return (
@@ -46,6 +53,12 @@ export const LoginPage = ({ onLogin }) => {
             <h1 className="h2 text-purple fw-bold mb-1">Iniciar sesión</h1>
             <p className="text-secondary small">Ingresa tus credenciales para acceder a tu cuenta.</p>
           </div>
+
+          {submitError && (
+            <div className="alert alert-danger" role="alert">
+              {submitError}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate>
             <FormField
@@ -63,6 +76,7 @@ export const LoginPage = ({ onLogin }) => {
                   placeholder="nombre@duoc.cl o @gmail.com"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
+                  disabled={submitting}
                   required
                 />
               )}
@@ -71,20 +85,33 @@ export const LoginPage = ({ onLogin }) => {
                 {getEmailSuggestions(email).map((suggestion) => <option value={suggestion} key={suggestion} />)}
               </datalist>
             </FormField>
+
             <FormField
               id="login-password"
               label="Contraseña"
               required
+              hint="Entre 12 y 128 caracteres."
               error={errors.password}
-              control={<PasswordInput minLength={4} maxLength={10} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />}
+              control={(
+                <PasswordInput
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  disabled={submitting}
+                  required
+                />
+              )}
             />
 
-            <div className="alert alert-light border small text-muted mb-3 p-2 rounded-3">
-              <i className="bi bi-info-circle text-purple me-1"></i>
-              Cuenta de prueba: <strong>estudiante@duoc.cl</strong> (clave: <strong>1234</strong>).
-            </div>
-            <button type="submit" className="btn btn-purple btn-lg w-100 fw-bold shadow-sm mb-3">
-              <i className="bi bi-box-arrow-in-right me-1"></i>Ingresar
+            <button
+              type="submit"
+              className="btn btn-purple btn-lg w-100 fw-bold shadow-sm mb-3"
+              disabled={submitting}
+            >
+              <i className="bi bi-box-arrow-in-right me-1"></i>
+              {submitting ? 'Ingresando...' : 'Ingresar'}
             </button>
             <div className="text-center small">
               <span className="text-muted">¿No tienes una cuenta? </span>

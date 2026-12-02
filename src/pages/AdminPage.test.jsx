@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAccessToken, getAdminUser, logout, refrescar } from '@/services/authApi';
+import { useSesion } from '@/context/SesionContext';
 import {
   actualizar,
   archivar,
@@ -14,11 +14,8 @@ import {
 } from '@/services/adminCatalogoApi';
 import { AdminPage } from './AdminPage';
 
-vi.mock('@/services/authApi', () => ({
-  getAccessToken: vi.fn(),
-  getAdminUser: vi.fn(),
-  refrescar: vi.fn(),
-  logout: vi.fn(),
+vi.mock('@/context/SesionContext', () => ({
+  useSesion: vi.fn(),
 }));
 
 vi.mock('@/services/adminCatalogoApi', () => ({
@@ -92,15 +89,23 @@ const renderAdminPage = () => render(
   <MemoryRouter initialEntries={['/admin']}>
     <Routes>
       <Route path="/admin" element={<AdminPage />} />
-      <Route path="/admin/login" element={<div>Login Admin Redirigido</div>} />
+      <Route path="/login" element={<div>Login Redirigido</div>} />
     </Routes>
   </MemoryRouter>
 );
 
 describe('AdminPage', () => {
+  const logoutMock = vi.fn();
+
   beforeEach(() => {
-    getAccessToken.mockReturnValue('token-memoria');
-    getAdminUser.mockReturnValue({ correo: 'admin-test@example.test', rol: 'ADMINISTRADOR' });
+    logoutMock.mockResolvedValue(undefined);
+    useSesion.mockReturnValue({
+      usuario: { correo: 'admin-test@duoc.cl', nombre: 'Admin', rol: 'ADMINISTRADOR' },
+      cargando: false,
+      login: vi.fn(),
+      registrar: vi.fn(),
+      logout: logoutMock,
+    });
     listar.mockResolvedValue(mockGames);
     obtener.mockResolvedValue(mockDetail);
     archivar.mockResolvedValue(null);
@@ -108,7 +113,6 @@ describe('AdminPage', () => {
     actualizar.mockResolvedValue(mockDetail);
     crear.mockResolvedValue(mockDetail);
     subirFoto.mockResolvedValue('media/nueva.png');
-    logout.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -116,33 +120,19 @@ describe('AdminPage', () => {
     vi.clearAllMocks();
   });
 
-  it('redirige a /admin/login si no hay sesión en memoria y refrescar() falla', async () => {
-    getAccessToken.mockReturnValue(null);
-    getAdminUser.mockReturnValue(null);
-    refrescar.mockRejectedValue(new Error('Sin sesión'));
-
-    renderAdminPage();
-
-    expect(await screen.findByText('Login Admin Redirigido')).toBeInTheDocument();
-    expect(refrescar).toHaveBeenCalledTimes(1);
-    expect(listar).not.toHaveBeenCalled();
-  });
-
-  it('intenta refrescar() al recargar sin token en memoria y muestra la tabla si responde bien', async () => {
-    getAccessToken.mockReturnValue(null);
-    getAdminUser.mockReturnValue(null);
-    refrescar.mockResolvedValue({
-      accessToken: 'token-refrescado',
-      user: { correo: 'admin-test@example.test', rol: 'ADMINISTRADOR' },
-    });
-
+  it('muestra la tabla con estados Activo/Archivado y permite cerrar sesión', async () => {
+    const user = userEvent.setup();
     renderAdminPage();
 
     expect(await screen.findByText('Elden Ring')).toBeInTheDocument();
-    expect(screen.getByText('admin-test@example.test')).toBeInTheDocument();
+    expect(screen.getByText('admin-test@duoc.cl')).toBeInTheDocument();
     expect(screen.getByText('Activo')).toBeInTheDocument();
     expect(screen.getByText('Archivado')).toBeInTheDocument();
-    expect(refrescar).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+
+    expect(logoutMock).toHaveBeenCalledOnce();
+    expect(await screen.findByText('Login Redirigido')).toBeInTheDocument();
   });
 
   it('permite archivar y reactivar juegos usando un modal de React (sin window.confirm)', async () => {

@@ -38,6 +38,31 @@ export const AboutPage = () => (
         </div>
       </section>
 
+      <section className="row g-4 mb-5">
+        <div className="col-12 col-md-6">
+          <article className="card h-100 border-0 shadow-sm p-4 rounded-4 bg-purple-light border border-purple">
+            <div className="d-flex align-items-center gap-2 mb-3">
+              <i className="bi bi-bullseye text-purple fs-3" aria-hidden="true"></i>
+              <h2 className="h4 text-purple fw-bold mb-0">Misión</h2>
+            </div>
+            <p className="text-secondary mb-0">
+              Acercar videojuegos y productos gamer de calidad a toda la comunidad mediante una plataforma clara, segura y rápida, brindando información transparente y atención confiable en cada compra.
+            </p>
+          </article>
+        </div>
+        <div className="col-12 col-md-6">
+          <article className="card h-100 border-0 shadow-sm p-4 rounded-4 bg-purple-light border border-purple">
+            <div className="d-flex align-items-center gap-2 mb-3">
+              <i className="bi bi-eye text-purple fs-3" aria-hidden="true"></i>
+              <h2 className="h4 text-purple fw-bold mb-0">Visión</h2>
+            </div>
+            <p className="text-secondary mb-0">
+              Consolidarnos como la tienda gamer digital de referencia en Chile, reconocida por su catálogo actualizado, su cercanía con los jugadores y una experiencia de compra moderna e inclusiva.
+            </p>
+          </article>
+        </div>
+      </section>
+
       <section className="mt-5">
         <h2 className="text-center text-purple fw-bold mb-4">¿Qué buscamos ofrecer?</h2>
         <div className="row g-4 text-center">

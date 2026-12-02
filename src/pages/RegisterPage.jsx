@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getEmailSuggestions, isAllowedEmail } from '@/utils/emailUtils';
 import { cleanRut, validateRut } from '@/utils/rutUtils';
 import { Input } from '@/components/atoms/Input/Input';
 import { FormField } from '@/components/molecules/FormField/FormField';
 import { PasswordInput } from '@/components/molecules/PasswordInput/PasswordInput';
+import { useSesion } from '@/context/SesionContext';
 
 const initialForm = {
   rut: '',
@@ -23,10 +24,18 @@ const comunasPorRegion = {
   biobio: ['Concepción', 'Talcahuano', 'San Pedro de la Paz', 'Chiguayante', 'Los Ángeles'],
 };
 
-export const RegisterPage = ({ onRegister }) => {
+const FIELD_MAP = {
+  apellidos: 'apellido',
+  password: 'pass',
+};
+
+export const RegisterPage = () => {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
-  const [success, setSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const { registrar } = useSesion();
+  const navigate = useNavigate();
 
   const updateField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value, ...(field === 'region' ? { comuna: '' } : {}) }));
@@ -35,11 +44,13 @@ export const RegisterPage = ({ onRegister }) => {
       [field]: '',
       ...(field === 'region' ? { comuna: '' } : {}),
     }));
-    setSuccess(false);
+    setSubmitError('');
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    setSubmitError('');
+
     const nextErrors = {};
     const rut = cleanRut(form.rut);
     const nombre = form.nombre.trim();
@@ -61,7 +72,7 @@ export const RegisterPage = ({ onRegister }) => {
     else if (!isAllowedEmail(correo)) nextErrors.correo = 'Solo se permiten correos @duoc.cl, @profesor.duoc.cl o @gmail.com.';
 
     if (!form.pass) nextErrors.pass = 'La contraseña es obligatoria.';
-    else if (form.pass.length < 4 || form.pass.length > 10) nextErrors.pass = 'Debe tener entre 4 y 10 caracteres.';
+    else if (form.pass.length < 12 || form.pass.length > 128) nextErrors.pass = 'Debe tener entre 12 y 128 caracteres.';
 
     if (!form.region) nextErrors.region = 'La región es obligatoria.';
     if (!form.comuna) nextErrors.comuna = 'La comuna es obligatoria.';
@@ -72,14 +83,35 @@ export const RegisterPage = ({ onRegister }) => {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    const result = onRegister({ ...form, rut, nombre, apellido, correo, direccion });
-    if (result.error) {
-      setErrors({ correo: result.error });
-      return;
+    setSubmitting(true);
+    try {
+      await registrar({
+        rut,
+        nombre,
+        apellidos: apellido,
+        correo,
+        password: form.pass,
+        region: form.region,
+        comuna: form.comuna,
+        direccion,
+      });
+      navigate('/', { replace: true });
+    } catch (error) {
+      if (error?.status === 400 && Array.isArray(error.fieldErrors) && error.fieldErrors.length > 0) {
+        const mapped = {};
+        error.fieldErrors.forEach((item) => {
+          if (item?.field && item?.message) {
+            const targetKey = FIELD_MAP[item.field] || item.field;
+            mapped[targetKey] = item.message;
+          }
+        });
+        setErrors(mapped);
+      } else {
+        setSubmitError(error?.message || 'No se pudo completar el registro.');
+      }
+    } finally {
+      setSubmitting(false);
     }
-
-    setSuccess(true);
-    setForm(initialForm);
   };
 
   return (
@@ -92,9 +124,9 @@ export const RegisterPage = ({ onRegister }) => {
             <p className="text-secondary small">Crea tu cuenta para comprar en GamerZone.</p>
           </div>
 
-          {success && (
-            <div className="alert alert-success" role="status">
-              ¡Cuenta creada con éxito! Has iniciado sesión automáticamente.
+          {submitError && (
+            <div className="alert alert-danger" role="alert">
+              {submitError}
             </div>
           )}
 
@@ -105,7 +137,17 @@ export const RegisterPage = ({ onRegister }) => {
               required
               error={errors.rut}
               hint="Con o sin puntos y guion. Validación Módulo 11."
-              control={<Input type="text" placeholder="Ej: 19011022-2 o 19.011.022-2" maxLength={12} value={form.rut} onChange={(event) => updateField('rut', event.target.value)} required />}
+              control={(
+                <Input
+                  type="text"
+                  placeholder="Ej: 19011022-2 o 19.011.022-2"
+                  maxLength={12}
+                  value={form.rut}
+                  onChange={(event) => updateField('rut', event.target.value)}
+                  disabled={submitting}
+                  required
+                />
+              )}
             />
 
             <div className="row g-3 mb-3">
@@ -116,7 +158,15 @@ export const RegisterPage = ({ onRegister }) => {
                   required
                   error={errors.nombre}
                   className=""
-                  control={<Input maxLength={50} value={form.nombre} onChange={(event) => updateField('nombre', event.target.value)} required />}
+                  control={(
+                    <Input
+                      maxLength={50}
+                      value={form.nombre}
+                      onChange={(event) => updateField('nombre', event.target.value)}
+                      disabled={submitting}
+                      required
+                    />
+                  )}
                 />
               </div>
               <div className="col-12 col-md-6">
@@ -126,7 +176,15 @@ export const RegisterPage = ({ onRegister }) => {
                   required
                   error={errors.apellido}
                   className=""
-                  control={<Input maxLength={100} value={form.apellido} onChange={(event) => updateField('apellido', event.target.value)} required />}
+                  control={(
+                    <Input
+                      maxLength={100}
+                      value={form.apellido}
+                      onChange={(event) => updateField('apellido', event.target.value)}
+                      disabled={submitting}
+                      required
+                    />
+                  )}
                 />
               </div>
             </div>
@@ -146,6 +204,7 @@ export const RegisterPage = ({ onRegister }) => {
                   placeholder="nombre@duoc.cl o @gmail.com"
                   value={form.correo}
                   onChange={(event) => updateField('correo', event.target.value)}
+                  disabled={submitting}
                   required
                 />
               )}
@@ -154,12 +213,24 @@ export const RegisterPage = ({ onRegister }) => {
                 {getEmailSuggestions(form.correo).map((suggestion) => <option value={suggestion} key={suggestion} />)}
               </datalist>
             </FormField>
+
             <FormField
               id="register-password"
               label="Contraseña"
               required
+              hint="Entre 12 y 128 caracteres."
               error={errors.pass}
-              control={<PasswordInput minLength={4} maxLength={10} autoComplete="new-password" value={form.pass} onChange={(event) => updateField('pass', event.target.value)} required />}
+              control={(
+                <PasswordInput
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={form.pass}
+                  onChange={(event) => updateField('pass', event.target.value)}
+                  disabled={submitting}
+                  required
+                />
+              )}
             />
 
             <div className="row g-3 mb-3">
@@ -171,7 +242,12 @@ export const RegisterPage = ({ onRegister }) => {
                   error={errors.region}
                   className=""
                   control={(
-                    <Input as="select" value={form.region} onChange={(event) => updateField('region', event.target.value)}>
+                    <Input
+                      as="select"
+                      value={form.region}
+                      onChange={(event) => updateField('region', event.target.value)}
+                      disabled={submitting}
+                    >
                       <option value="">Selecciona una región</option>
                       <option value="metropolitana">Región Metropolitana</option>
                       <option value="valparaiso">Región de Valparaíso</option>
@@ -188,7 +264,12 @@ export const RegisterPage = ({ onRegister }) => {
                   error={errors.comuna}
                   className=""
                   control={(
-                    <Input as="select" value={form.comuna} onChange={(event) => updateField('comuna', event.target.value)} disabled={!form.region}>
+                    <Input
+                      as="select"
+                      value={form.comuna}
+                      onChange={(event) => updateField('comuna', event.target.value)}
+                      disabled={!form.region || submitting}
+                    >
                       <option value="">{form.region ? 'Selecciona una comuna' : 'Primero elige una región'}</option>
                       {(comunasPorRegion[form.region] || []).map((comuna) => <option value={comuna} key={comuna}>{comuna}</option>)}
                     </Input>
@@ -203,11 +284,25 @@ export const RegisterPage = ({ onRegister }) => {
               required
               className="mb-4"
               error={errors.direccion}
-              control={<Input maxLength={300} placeholder="Ej: Av. Providencia 1234, Depto 402" value={form.direccion} onChange={(event) => updateField('direccion', event.target.value)} required />}
+              control={(
+                <Input
+                  maxLength={300}
+                  placeholder="Ej: Av. Providencia 1234, Depto 402"
+                  value={form.direccion}
+                  onChange={(event) => updateField('direccion', event.target.value)}
+                  disabled={submitting}
+                  required
+                />
+              )}
             />
 
-            <button type="submit" className="btn btn-purple btn-lg w-100 fw-bold shadow-sm mb-3">
-              <i className="bi bi-check-circle me-1"></i>Crear mi cuenta
+            <button
+              type="submit"
+              className="btn btn-purple btn-lg w-100 fw-bold shadow-sm mb-3"
+              disabled={submitting}
+            >
+              <i className="bi bi-check-circle me-1"></i>
+              {submitting ? 'Creando cuenta...' : 'Crear mi cuenta'}
             </button>
             <div className="text-center small">
               <span className="text-muted">¿Ya tienes cuenta? </span>

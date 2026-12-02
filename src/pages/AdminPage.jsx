@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/atoms/Badge/Badge';
 import { Button } from '@/components/atoms/Button/Button';
 import { AdminGameForm } from '@/components/organisms/AdminGameForm/AdminGameForm';
+import { useSesion } from '@/context/SesionContext';
 import {
   actualizar,
   archivar,
@@ -12,15 +13,13 @@ import {
   reactivar,
   subirFoto,
 } from '@/services/adminCatalogoApi';
-import { getAccessToken, getAdminUser, logout, refrescar } from '@/services/authApi';
 import { getImageUrl } from '@/utils/imageUtils';
 
 export const AdminPage = () => {
   const navigate = useNavigate();
-  const [checkingSession, setCheckingSession] = useState(true);
-  const [adminUser, setAdminUser] = useState(() => getAdminUser());
+  const { usuario, logout } = useSesion();
   const [juegos, setJuegos] = useState([]);
-  const [loadingList, setLoadingList] = useState(false);
+  const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [view, setView] = useState('table'); // 'table' | 'create' | 'edit'
   const [editingGame, setEditingGame] = useState(null);
@@ -37,7 +36,7 @@ export const AdminPage = () => {
       setJuegos(items);
     } catch (error) {
       if (error?.status === 401 || error?.status === 403) {
-        navigate('/admin/login', { replace: true });
+        navigate('/login', { replace: true });
         return;
       }
       setErrorMessage(error?.message || 'No se pudo cargar el listado de juegos.');
@@ -47,38 +46,12 @@ export const AdminPage = () => {
   }, [navigate]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    const inicializarSesion = async () => {
-      try {
-        if (!getAccessToken() || !getAdminUser()) {
-          const session = await refrescar();
-          if (cancelled) return;
-          setAdminUser(session.user);
-        } else {
-          setAdminUser(getAdminUser());
-        }
-
-        if (cancelled) return;
-        setCheckingSession(false);
-        await cargarListado();
-      } catch {
-        if (!cancelled) {
-          navigate('/admin/login', { replace: true });
-        }
-      }
-    };
-
-    inicializarSesion();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [cargarListado, navigate]);
+    cargarListado();
+  }, [cargarListado]);
 
   const handleLogout = async () => {
     await logout();
-    navigate('/admin/login', { replace: true });
+    navigate('/login', { replace: true });
   };
 
   const handleOpenCreate = () => {
@@ -98,7 +71,7 @@ export const AdminPage = () => {
       setView('edit');
     } catch (error) {
       if (error?.status === 401 || error?.status === 403) {
-        navigate('/admin/login', { replace: true });
+        navigate('/login', { replace: true });
         return;
       }
       setErrorMessage(error?.message || 'No se pudo cargar el detalle del juego.');
@@ -135,7 +108,7 @@ export const AdminPage = () => {
       await cargarListado();
     } catch (error) {
       if (error?.status === 401 || error?.status === 403) {
-        navigate('/admin/login', { replace: true });
+        navigate('/login', { replace: true });
         return;
       }
       setErrorMessage(error?.message || 'No se pudo actualizar el estado del juego.');
@@ -145,10 +118,6 @@ export const AdminPage = () => {
     }
   };
 
-  if (checkingSession) {
-    return <p className="text-muted">Verificando sesión...</p>;
-  }
-
   return (
     <>
       <section className="bg-purple-light p-4 rounded-4 mb-4 border border-purple">
@@ -156,7 +125,7 @@ export const AdminPage = () => {
           <div>
             <h1 className="h3 text-purple fw-bold mb-1">Gestión de catálogo</h1>
             <p className="text-muted small mb-0">
-              Sesión activa: <strong>{adminUser?.correo}</strong>
+              Sesión activa: <strong>{usuario?.correo}</strong>
             </p>
           </div>
           <div className="d-flex align-items-center gap-2 flex-wrap">
