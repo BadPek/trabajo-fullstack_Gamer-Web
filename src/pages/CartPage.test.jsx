@@ -76,4 +76,12 @@ describe('CartPage', () => {
     // cambiar contexto por cualquiera
     expect(screen.getByRole('status')).toHaveTextContent('Compra de demostración completada');
   });
+
+  it('muestra aviso y link al Panel cuando entra un ADMINISTRADOR', () => {
+    renderCart({ currentUser: { nombre: null, correo: 'admin-test@duoc.cl', rol: 'ADMINISTRADOR' } });
+
+    expect(screen.getByRole('status')).toHaveTextContent('El administrador no usa el carrito');
+    expect(screen.getByRole('link', { name: /Panel/i })).toHaveAttribute('href', '/admin');
+    expect(screen.queryByRole('button', { name: /PAGAR AHORA/i })).not.toBeInTheDocument();
+  });
 });

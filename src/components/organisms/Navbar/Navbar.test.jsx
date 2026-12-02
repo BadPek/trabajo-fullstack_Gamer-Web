@@ -92,6 +92,7 @@ describe('Navbar', () => {
 
     expect(screen.getByText('Admin')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Panel' })).toHaveAttribute('href', '/admin');
+    expect(screen.queryByRole('link', { name: /Carrito/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Registrarse' })).not.toBeInTheDocument();
 
@@ -100,5 +101,22 @@ describe('Navbar', () => {
 
     expect(logoutMock).toHaveBeenCalledOnce();
     expect(await screen.findByRole('heading', { name: 'Página Inicio' })).toBeInTheDocument();
+  });
+
+  it('muestra Hola, Administrador cuando el admin no tiene nombre', () => {
+    useSesion.mockReturnValue({
+      usuario: { nombre: null, correo: 'admin-test@duoc.cl', rol: 'ADMINISTRADOR' },
+      cargando: false,
+      logout: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <Navbar cartCount={2} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('button', { name: 'Hola, Administrador' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Carrito/i })).not.toBeInTheDocument();
   });
 });

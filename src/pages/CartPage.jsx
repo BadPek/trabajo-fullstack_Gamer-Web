@@ -17,6 +17,15 @@ export const CartPage = ({
 }) => {
   const [checkoutMessage, setCheckoutMessage] = useState('');
 
+  if (currentUser?.rol === 'ADMINISTRADOR') {
+    return (
+      <div className="alert alert-info rounded-4 p-4" role="status">
+        El administrador no usa el carrito.{' '}
+        <Link to="/admin" className="alert-link fw-bold">Ir al Panel</Link>.
+      </div>
+    );
+  }
+
   const subtotal = calculateSubtotal(cartItems);
   const { discountAmount, finalTotal } = applyCouponDiscount(subtotal, coupon);
   const includedVat = calculateIncludedVat(finalTotal);

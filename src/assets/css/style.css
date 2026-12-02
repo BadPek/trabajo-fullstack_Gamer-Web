@@ -38,6 +38,7 @@
   font-weight: 500;
   padding: 0.5rem 0.9rem !important;
   border-radius: 6px;
+  white-space: nowrap;
   transition: all 0.2s ease;
 }
 
