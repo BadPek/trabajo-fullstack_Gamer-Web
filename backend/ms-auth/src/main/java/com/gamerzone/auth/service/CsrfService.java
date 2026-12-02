@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import java.security.SecureRandom;
 
 import com.gamerzone.auth.entity.CsrfContext;
@@ -39,7 +40,8 @@ public class CsrfService {
             Clock clock,
             SecureRandom secureRandom,
             @Value("${auth.csrf.expiration-seconds:7200}") long expirationSeconds,
-            @Value("${auth.frontend-origin:http://localhost:5173}") String frontendOrigin) {
+            @Value("${auth.frontend-origin:http://localhost:5173}") String frontendOrigin,
+            @Value("${auth.swagger-origin:}") String swaggerOrigin) {
         if (expirationSeconds <= 0) {
             throw new IllegalArgumentException("La vigencia CSRF debe ser positiva.");
         }
@@ -48,7 +50,9 @@ public class CsrfService {
         this.clock = clock;
         this.secureRandom = secureRandom;
         this.lifetime = Duration.ofSeconds(expirationSeconds);
-        this.allowedOrigins = List.of("http://localhost:5173", frontendOrigin.trim()).stream()
+        this.allowedOrigins = Stream.of("http://localhost:5173", frontendOrigin, swaggerOrigin)
+                .filter(origin -> origin != null && !origin.isBlank())
+                .map(String::trim)
                 .distinct()
                 .toList();
     }

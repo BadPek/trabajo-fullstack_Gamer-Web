@@ -11,7 +11,9 @@ spring:
             add-to-simple-url-handler-mapping: true
             cors-configurations:
               '[/**]':
-                allowedOrigins: "${FRONTEND_ORIGIN:http://localhost:5173}"
+                allowedOrigins:
+                  - "${FRONTEND_ORIGIN:http://localhost:5173}"
+                  - "${SWAGGER_ORIGIN:http://localhost:8080}"
                 allowedMethods:
                   - GET
                   - POST
@@ -94,30 +96,35 @@ spring:
               predicates:
                 - Path=/v3/api-docs/ms-auth
               filters:
+                - PreserveHostHeader
                 - SetPath=/v3/api-docs
             - id: catalogo-openapi
               uri: lb://MS-CATALOGO
               predicates:
                 - Path=/v3/api-docs/ms-catalogo
               filters:
+                - PreserveHostHeader
                 - SetPath=/v3/api-docs
             - id: carrito-openapi
               uri: lb://MS-CARRITO
               predicates:
                 - Path=/v3/api-docs/ms-carrito
               filters:
+                - PreserveHostHeader
                 - SetPath=/v3/api-docs
             - id: pedido-openapi
               uri: lb://MS-PEDIDO
               predicates:
                 - Path=/v3/api-docs/ms-pedido
               filters:
+                - PreserveHostHeader
                 - SetPath=/v3/api-docs
             - id: contacto-openapi
               uri: lb://MS-CONTACTO
               predicates:
                 - Path=/v3/api-docs/ms-contacto
               filters:
+                - PreserveHostHeader
                 - SetPath=/v3/api-docs
   security:
     oauth2:
@@ -147,6 +154,7 @@ springdoc:
       - name: ms-contacto
         url: /v3/api-docs/ms-contacto
     urls-primary-name: ms-auth
+    persist-authorization: true
 management:
   endpoints:
     web:

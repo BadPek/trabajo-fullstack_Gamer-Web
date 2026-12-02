@@ -1,8 +1,10 @@
 package com.gamerzone.auth.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -44,7 +46,8 @@ class CsrfServiceTest {
     @BeforeEach
     void setUp() {
         service = new CsrfService(contextRepository, tokenRepository,
-                Clock.fixed(NOW, ZoneOffset.UTC), new SecureRandom(), 7200, "https://gamerzone.example");
+                Clock.fixed(NOW, ZoneOffset.UTC), new SecureRandom(), 7200,
+                "https://gamerzone.example", "http://localhost:8080");
     }
 
     @Test
@@ -88,6 +91,17 @@ class CsrfServiceTest {
                 () -> service.requireValid("context", "token", "https://attacker.example"));
 
         assertEquals("CSRF_INVALID", error.code());
+    }
+
+    @Test
+    void allowsConfiguredSwaggerOriginAndRejectsEvilOrigin() {
+        assertTrue(service.isAllowedOrigin("http://localhost:8080"));
+        assertFalse(service.isAllowedOrigin("http://evil.example"));
+
+        CsrfService withoutSwagger = new CsrfService(contextRepository, tokenRepository,
+                Clock.fixed(NOW, ZoneOffset.UTC), new SecureRandom(), 7200,
+                "https://gamerzone.example", "");
+        assertFalse(withoutSwagger.isAllowedOrigin("http://localhost:8080"));
     }
 
     @Test

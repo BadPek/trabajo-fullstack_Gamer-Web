@@ -68,11 +68,12 @@ class JwtKeyRotationTest {
 
     @Test
     void corsAllowsCredentialedRequestsFromLocalFrontend() {
-        var source = new SecurityConfig().corsConfigurationSource("http://localhost:5173");
+        var source = new SecurityConfig().corsConfigurationSource("http://localhost:5173", "http://localhost:8080");
         var request = new MockHttpServletRequest("GET", "/api/v1/auth/login");
         var cors = source.getCorsConfiguration(request);
 
         assertTrue(cors.getAllowedOrigins().contains("http://localhost:5173"));
+        assertTrue(cors.getAllowedOrigins().contains("http://localhost:8080"));
         assertTrue(cors.getAllowCredentials());
     }
 

@@ -72,6 +72,7 @@ services:
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Define BOOTSTRAP_ADMIN_PASSWORD en .env}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      SWAGGER_ORIGIN: ${SWAGGER_ORIGIN:-http://localhost:8080}
       CONTACT_SERVICE_URL: http://ms-contacto:8085
     depends_on:
       oracle:
@@ -106,6 +107,7 @@ services:
       JWT_ISSUER_URI: ${JWT_ISSUER_URI:-http://localhost:8080}
       JWT_JWKS_URI: http://ms-auth:8082/.well-known/jwks.json
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      SWAGGER_ORIGIN: ${SWAGGER_ORIGIN:-http://localhost:8080}
       MEDIA_DIR: /app/media
     volumes:
       - catalogo_media:/app/media
@@ -146,6 +148,7 @@ services:
       CATALOGO_SERVICE_URL: http://ms-catalogo:8081
       CART_QUOTE_HMAC_SECRET: ${CART_QUOTE_HMAC_SECRET:?Define CART_QUOTE_HMAC_SECRET en .env}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      SWAGGER_ORIGIN: ${SWAGGER_ORIGIN:-http://localhost:8080}
     depends_on:
       oracle:
         condition: service_healthy
@@ -185,6 +188,7 @@ services:
       CATALOGO_SERVICE_URL: http://ms-catalogo:8081
       CARRITO_SERVICE_URL: http://ms-carrito:8083
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      SWAGGER_ORIGIN: ${SWAGGER_ORIGIN:-http://localhost:8080}
     depends_on:
       oracle:
         condition: service_healthy
@@ -224,6 +228,7 @@ services:
       JWT_ISSUER_URI: ${JWT_ISSUER_URI:-http://localhost:8080}
       JWT_JWKS_URI: http://ms-auth:8082/.well-known/jwks.json
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      SWAGGER_ORIGIN: ${SWAGGER_ORIGIN:-http://localhost:8080}
     depends_on:
       oracle:
         condition: service_healthy
@@ -257,6 +262,7 @@ services:
       JWT_ISSUER_URI: ${JWT_ISSUER_URI:-http://localhost:8080}
       JWT_JWKS_URI: http://ms-auth:8082/.well-known/jwks.json
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      SWAGGER_ORIGIN: ${SWAGGER_ORIGIN:-http://localhost:8080}
     depends_on:
       ms-discovery:
         condition: service_healthy

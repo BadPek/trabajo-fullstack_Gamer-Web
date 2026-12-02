@@ -78,9 +78,14 @@ public class SecurityConfig {
 
     @Bean
     CorsConfigurationSource corsConfigurationSource(
-            @Value("${FRONTEND_ORIGIN:http://localhost:5173}") String frontendOrigin) {
+            @Value("${FRONTEND_ORIGIN:http://localhost:5173}") String frontendOrigin,
+            @Value("${SWAGGER_ORIGIN:}") String swaggerOrigin) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of(frontendOrigin.trim()));
+        configuration.setAllowedOrigins(java.util.stream.Stream.of(frontendOrigin, swaggerOrigin)
+                .filter(origin -> origin != null && !origin.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
                 "Authorization", "Content-Type", "X-XSRF-TOKEN", "X-CSRF-TOKEN", "Idempotency-Key"));
