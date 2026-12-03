@@ -1,12 +1,23 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { dismissStorageWarning } from '@/utils/sessionStorageUtils';
 import { refrescar } from '@/services/authApi';
 
 vi.mock('@/services/catalogoApi', () => ({
   listarJuegos: vi.fn(() => Promise.resolve([])),
   obtenerJuego: vi.fn(() => Promise.resolve(null)),
+}));
+
+vi.mock('@/services/carritoApi', () => ({
+  obtenerCarrito: vi.fn(() => Promise.resolve({
+    version: 0,
+    items: [],
+    coupon: null,
+    subtotal: 0,
+    discountAmount: 0,
+    includedVat: 0,
+    total: 0,
+  })),
 }));
 
 vi.mock('@/services/authApi', () => ({
@@ -30,31 +41,19 @@ describe('App', () => {
     cleanup();
     sessionStorage.clear();
     localStorage.clear();
-    dismissStorageWarning();
     vi.clearAllMocks();
   });
 
-  it('informa que se restableció el carrito guardado con datos dañados', async () => {
+  it('limpia claves viejas de carrito y cupón en sessionStorage al iniciar', async () => {
     sessionStorage.setItem('gz_carrito', '{');
+    sessionStorage.setItem('gz_cupon', 'GAMER10');
 
     render(<App />);
 
     expect(await screen.findByRole('list', { name: 'Catálogo de videojuegos' })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Los datos guardados para el carrito estaban dañados y se restablecieron.'
-    );
-    expect(sessionStorage.getItem('gz_carrito')).toBe('[]');
+    expect(sessionStorage.getItem('gz_carrito')).toBeNull();
+    expect(sessionStorage.getItem('gz_cupon')).toBeNull();
     expect(refrescar).not.toHaveBeenCalled();
-  });
-
-  it('permite cerrar el aviso de almacenamiento', async () => {
-    sessionStorage.setItem('gz_carrito', '{');
-    render(<App />);
-
-    expect(await screen.findByRole('list', { name: 'Catálogo de videojuegos' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso de almacenamiento' }));
-
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('llama refrescar() una vez al cargar la app si existe la marca gz_sesion_activa en localStorage', async () => {

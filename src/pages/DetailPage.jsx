@@ -1,28 +1,35 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import DOMPurify from 'dompurify';
 import { obtenerJuego } from '@/services/catalogoApi';
 import { SystemRequirements } from '@/components/organisms/SystemRequirements/SystemRequirements';
 import { Button } from '@/components/atoms/Button/Button';
 import { Badge } from '@/components/atoms/Badge/Badge';
 import { Input } from '@/components/atoms/Input/Input';
+import { useSesion } from '@/context/SesionContext';
 import { getImageUrl } from '@/utils/imageUtils';
 import { obtenerEmbedYoutube } from '@/utils/videoUtils';
 
 export const DetailPage = ({ onAddToCart }) => {
   const { id } = useParams();
+  const { usuario } = useSesion();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [juego, setJuego] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedMedia, setSelectedMedia] = useState(null);
+  const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
+  const [addError, setAddError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     setQuantity(1);
     setSelectedMedia(null);
     setAdded(false);
+    setAddError('');
     setLoading(true);
     setError(false);
     setJuego(null);
@@ -78,11 +85,35 @@ export const DetailPage = ({ onAddToCart }) => {
   const currentMedia = selectedMedia || mediaItems[trailer ? 1 : 0];
   const youtubeEmbedUrl = currentMedia.type === 'video' ? obtenerEmbedYoutube(currentMedia.src) : null;
 
-  const handleAddToCart = () => {
-    onAddToCart(juego, quantity);
-    setAdded(true);
-    window.setTimeout(() => setAdded(false), 1800);
+  const handleAddToCart = async () => {
+    if (!usuario) {
+      navigate('/login', {
+        state: {
+          from: `${location.pathname}${location.search}`,
+          mensaje: 'Inicia sesión para usar el carrito',
+        },
+      });
+      return;
+    }
+
+    if (usuario.rol === 'ADMINISTRADOR' || adding) return;
+
+    setAdding(true);
+    setAddError('');
+    try {
+      const ok = await onAddToCart(juego, quantity);
+      if (ok === true) {
+        setAdded(true);
+        window.setTimeout(() => setAdded(false), 1800);
+      }
+    } catch (err) {
+      setAddError(err?.message || 'No se pudo agregar al carrito.');
+    } finally {
+      setAdding(false);
+    }
   };
+
+  const isAdmin = usuario?.rol === 'ADMINISTRADOR';
 
   return (
     <>
@@ -182,9 +213,30 @@ export const DetailPage = ({ onAddToCart }) => {
                 </div>
               </div>
             </div>
-            <Button variant={added ? 'success' : 'purple'} size="lg" onClick={handleAddToCart}>
-              {added ? <><i className="bi bi-check-circle-fill me-2"></i>¡Añadido al carrito!</> : <><i className="bi bi-cart-plus me-2"></i>Añadir al carrito</>}
-            </Button>
+            {!isAdmin && (
+              <div>
+                <Button
+                  variant={added ? 'success' : 'purple'}
+                  size="lg"
+                  className="w-100"
+                  onClick={handleAddToCart}
+                  disabled={adding}
+                >
+                  {adding ? (
+                    'Agregando...'
+                  ) : added ? (
+                    <><i className="bi bi-check-circle-fill me-2"></i>¡Añadido!</>
+                  ) : (
+                    <><i className="bi bi-cart-plus me-2"></i>Añadir al carrito</>
+                  )}
+                </Button>
+                {addError && (
+                  <p className="text-danger small mb-0 mt-2" role="alert">
+                    {addError}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

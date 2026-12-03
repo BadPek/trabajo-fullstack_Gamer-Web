@@ -9,11 +9,12 @@ vi.mock('@/context/SesionContext', () => ({
   useSesion: vi.fn(),
 }));
 
-const renderLoginPage = () => render(
-  <MemoryRouter initialEntries={['/login']}>
+const renderLoginPage = (initialEntry = '/login') => render(
+  <MemoryRouter initialEntries={[initialEntry]}>
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={<h1>Inicio de GamerZone</h1>} />
+      <Route path="/productos" element={<h1>Catálogo Destino</h1>} />
       <Route path="/admin" element={<h1>Panel de Administración</h1>} />
     </Routes>
   </MemoryRouter>
@@ -68,6 +69,27 @@ describe('LoginPage', () => {
 
     expect(loginMock).toHaveBeenCalledWith('ana@gmail.com', 'ClaveValida1234');
     expect(await screen.findByRole('heading', { name: 'Inicio de GamerZone' })).toBeInTheDocument();
+  });
+
+  it('muestra el mensaje de redirección y vuelve a state.from si inicia sesión un CLIENTE', async () => {
+    const user = userEvent.setup();
+    loginMock.mockResolvedValue({
+      accessToken: 'tok-cliente',
+      user: { correo: 'ana@gmail.com', nombre: 'Ana', rol: 'CLIENTE' },
+    });
+
+    renderLoginPage({
+      pathname: '/login',
+      state: { from: '/productos', mensaje: 'Inicia sesión para usar el carrito' },
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Inicia sesión para usar el carrito');
+
+    await user.type(screen.getByLabelText('Correo electrónico *'), 'ana@gmail.com');
+    await user.type(screen.getByLabelText('Contraseña *'), 'ClaveValida1234');
+    await user.click(screen.getByRole('button', { name: /Ingresar/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Catálogo Destino' })).toBeInTheDocument();
   });
 
   it('redirige a /admin cuando inicia sesión un ADMINISTRADOR', async () => {

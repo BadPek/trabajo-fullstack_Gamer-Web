@@ -1,13 +1,29 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSesion } from '@/context/SesionContext';
 import { obtenerJuego } from '@/services/catalogoApi';
 import { DetailPage } from './DetailPage';
+
+vi.mock('@/context/SesionContext', () => ({
+  useSesion: vi.fn(),
+}));
 
 vi.mock('@/services/catalogoApi', () => ({
   obtenerJuego: vi.fn(),
 }));
+
+const LoginProbe = () => {
+  const location = useLocation();
+  return (
+    <div>
+      <h1>Login Destino</h1>
+      <p data-testid="detail-login-msg">{location.state?.mensaje}</p>
+      <p data-testid="detail-login-from">{location.state?.from}</p>
+    </div>
+  );
+};
 
 const ELDEN_UUID = 'a5000000-0000-4000-8000-000000000001';
 const CYBERPUNK_UUID = 'a5000000-0000-4000-8000-000000000002';
@@ -68,12 +84,17 @@ const renderDetailPage = (onAddToCart, path = `/detalle/${ELDEN_UUID}`) => rende
   <MemoryRouter initialEntries={[path]}>
     <Routes>
       <Route path="/detalle/:id" element={<DetailPage onAddToCart={onAddToCart} />} />
+      <Route path="/login" element={<LoginProbe />} />
     </Routes>
   </MemoryRouter>
 );
 
 describe('DetailPage', () => {
   beforeEach(() => {
+    useSesion.mockReturnValue({
+      usuario: { id: 'u-1', nombre: 'Ana', correo: 'ana@gmail.com', rol: 'CLIENTE' },
+      cargando: false,
+    });
     obtenerJuego.mockImplementation(async (id) => {
       if (id === ELDEN_UUID) return mockEldenRing;
       if (id === CYBERPUNK_UUID) return mockCyberpunk;
@@ -122,9 +143,9 @@ describe('DetailPage', () => {
     expect(screen.getByRole('img', { name: 'Captura 2' })).toBeInTheDocument();
   });
 
-  it('agrega al carrito el juego y la cantidad seleccionada', async () => {
+  it('agrega al carrito el juego y la cantidad seleccionada y muestra ¡Añadido! solo si devuelve true', async () => {
     const user = userEvent.setup();
-    const onAddToCart = vi.fn();
+    const onAddToCart = vi.fn().mockResolvedValue(true);
     renderDetailPage(onAddToCart);
 
     await user.click(await screen.findByRole('button', { name: 'Aumentar cantidad' }));
@@ -134,6 +155,18 @@ describe('DetailPage', () => {
       expect.objectContaining({ id: ELDEN_UUID, titulo: 'Elden Ring' }),
       2
     );
+    expect(await screen.findByRole('button', { name: /¡Añadido!/i })).toBeInTheDocument();
+  });
+
+  it('muestra el error bajo el botón en DetailPage si falla onAddToCart', async () => {
+    const user = userEvent.setup();
+    const onAddToCart = vi.fn().mockRejectedValue(new Error('Límite de 99 unidades'));
+    renderDetailPage(onAddToCart);
+
+    await user.click(await screen.findByRole('button', { name: /Añadir al carrito/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Límite de 99 unidades');
+    expect(screen.queryByRole('button', { name: /¡Añadido!/i })).not.toBeInTheDocument();
   });
 
   it('permite seleccionar y visualizar el tráiler disponible', async () => {
@@ -172,6 +205,20 @@ describe('DetailPage', () => {
 
     expect(await screen.findByText(/No encontramos ese juego/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Volver al catálogo' })).toHaveAttribute('href', '/productos');
+  });
+
+  it('redirige a /login con state.from y mensaje si se intenta añadir sin sesión', async () => {
+    useSesion.mockReturnValue({ usuario: null, cargando: false });
+    const user = userEvent.setup();
+    const onAddToCart = vi.fn();
+    renderDetailPage(onAddToCart);
+
+    await user.click(await screen.findByRole('button', { name: /Añadir al carrito/i }));
+
+    expect(onAddToCart).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'Login Destino' })).toBeInTheDocument();
+    expect(screen.getByTestId('detail-login-msg')).toHaveTextContent('Inicia sesión para usar el carrito');
+    expect(screen.getByTestId('detail-login-from')).toHaveTextContent(`/detalle/${ELDEN_UUID}`);
   });
 
   it('muestra aviso cuando la API falla', async () => {

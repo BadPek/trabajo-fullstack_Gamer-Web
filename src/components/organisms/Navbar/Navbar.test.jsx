@@ -28,6 +28,7 @@ describe('Navbar', () => {
     expect(screen.getByRole('link', { name: 'Registrarse' })).toHaveAttribute('href', '/registro');
     expect(screen.queryByText('Admin')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Panel' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Mis pedidos' })).not.toBeInTheDocument();
   });
 
   it('con sesión de CLIENTE muestra el menú desplegable con su nombre y permite cerrar sesión', async () => {
@@ -51,6 +52,7 @@ describe('Navbar', () => {
 
     expect(screen.queryByText('Admin')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Panel' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mis pedidos' })).toHaveAttribute('href', '/mis-pedidos');
 
     const menuButton = screen.getByRole('button', { name: 'Hola, Ana' });
     const logoutButton = screen.getByRole('button', { name: 'Cerrar sesión' });
@@ -92,6 +94,7 @@ describe('Navbar', () => {
 
     expect(screen.getByText('Admin')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Panel' })).toHaveAttribute('href', '/admin');
+    expect(screen.queryByRole('link', { name: 'Mis pedidos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Carrito/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Registrarse' })).not.toBeInTheDocument();

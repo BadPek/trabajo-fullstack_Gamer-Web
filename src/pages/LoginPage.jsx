@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getEmailSuggestions, isAllowedEmail } from '@/utils/emailUtils';
 import { Input } from '@/components/atoms/Input/Input';
 import { FormField } from '@/components/molecules/FormField/FormField';
@@ -14,6 +14,12 @@ export const LoginPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const { login } = useSesion();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const redirectMessage = location.state?.mensaje || '';
+  const fromPath = typeof location.state?.from === 'string' && location.state.from.startsWith('/')
+    ? location.state.from
+    : '/';
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -35,7 +41,7 @@ export const LoginPage = () => {
     setSubmitting(true);
     try {
       const result = await login(trimmedEmail, password);
-      const destination = result?.user?.rol === 'ADMINISTRADOR' ? '/admin' : '/';
+      const destination = result?.user?.rol === 'ADMINISTRADOR' ? '/admin' : fromPath;
       navigate(destination, { replace: true });
     } catch (error) {
       setSubmitError(error?.message || 'No se pudo iniciar sesión.');
@@ -53,6 +59,12 @@ export const LoginPage = () => {
             <h1 className="h2 text-purple fw-bold mb-1">Iniciar sesión</h1>
             <p className="text-secondary small">Ingresa tus credenciales para acceder a tu cuenta.</p>
           </div>
+
+          {redirectMessage && (
+            <div className="alert alert-info" role="status">
+              {redirectMessage}
+            </div>
+          )}
 
           {submitError && (
             <div className="alert alert-danger" role="alert">

@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listarJuegos } from '@/services/catalogoApi';
 import { CatalogPage } from './CatalogPage';
 
+vi.mock('@/context/SesionContext', () => ({
+  useSesion: vi.fn(() => ({ usuario: null, cargando: false })),
+}));
+
 vi.mock('@/services/catalogoApi', () => ({
   listarJuegos: vi.fn(),
 }));

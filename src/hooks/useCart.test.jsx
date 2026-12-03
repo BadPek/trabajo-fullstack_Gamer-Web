@@ -1,186 +1,164 @@
-import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSesion } from '@/context/SesionContext';
+import {
+  agregarProducto,
+  aplicarCupon,
+  cambiarCantidad,
+  obtenerCarrito,
+  quitarCupon,
+  quitarProducto,
+  vaciarCarrito,
+} from '@/services/carritoApi';
 import { useCart } from './useCart';
-import { dismissStorageWarning, getStorageWarning } from '@/utils/sessionStorageUtils';
 
+vi.mock('@/context/SesionContext', () => ({
+  useSesion: vi.fn(),
+}));
 
-//npm test --run src\pages\useCart.test.jsx
+vi.mock('@/services/carritoApi', () => ({
+  obtenerCarrito: vi.fn(),
+  agregarProducto: vi.fn(),
+  cambiarCantidad: vi.fn(),
+  quitarProducto: vi.fn(),
+  vaciarCarrito: vi.fn(),
+  aplicarCupon: vi.fn(),
+  quitarCupon: vi.fn(),
+}));
 
-
-const product = {
-  id: 1,
-  titulo: 'Elden Ring',
-  precio: 59990,
-  imagen: 'src/img/elden_ring.jpg',
+const serverCart = {
+  version: 3,
+  items: [
+    {
+      productId: 'a5000000-0000-4000-8000-000000000001',
+      titulo: 'Elden Ring',
+      imagen: 'src/img/elden_ring.jpg',
+      precioUnitario: 59990,
+      cantidad: 2,
+      subtotal: 119980,
+    },
+  ],
+  coupon: { code: 'GAMER10', discountPercent: 10 },
+  subtotal: 119980,
+  discountAmount: 11998,
+  includedVat: 17240,
+  total: 107982,
 };
 
-beforeEach(() => {
-  sessionStorage.clear();
-  dismissStorageWarning();
-});
-
 describe('useCart', () => {
-  it('agrega productos y acumula cantidades para el mismo juego', () => {
-    const { result } = renderHook(() => useCart());
-
-    act(() => {
-      result.current.addToCart(product);
-      result.current.addToCart(product, 2);
+  beforeEach(() => {
+    sessionStorage.clear();
+    useSesion.mockReturnValue({
+      usuario: { id: 'u-1', correo: 'cliente@duoc.cl', rol: 'CLIENTE' },
+      cargando: false,
     });
-
-    expect(result.current.cartItems).toHaveLength(1);
-    // cambiar el 3 por un 4, + cantidad
-    expect(result.current.cartItems[0].cantidad).toBe(3);
-    expect(result.current.totalCount).toBe(3);
+    obtenerCarrito.mockResolvedValue(serverCart);
+    agregarProducto.mockResolvedValue({});
+    cambiarCantidad.mockResolvedValue({});
+    quitarProducto.mockResolvedValue(null);
+    vaciarCarrito.mockResolvedValue(null);
+    aplicarCupon.mockResolvedValue({});
+    quitarCupon.mockResolvedValue(null);
   });
 
-  it('actualiza la cantidad y elimina el producto al llegar a cero', () => {
-    const { result } = renderHook(() => useCart());
-
-    act(() => {
-      result.current.addToCart(product);
-      result.current.updateQuantity(product.id, -1);
-    });
-
-    expect(result.current.cartItems).toEqual([]);
-    // cambiar 0 por 1 para que falle el test de cantidad total
-    expect(result.current.totalCount).toBe(0);
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.clearAllMocks();
   });
 
-  it('elimina un producto específico del carrito', () => {
+  it('borra las claves viejas gz_carrito y gz_cupon de sessionStorage y carga GET /cart para CLIENTE', async () => {
+    sessionStorage.setItem('gz_carrito', '[{"id":1}]');
+    sessionStorage.setItem('gz_cupon', 'GAMER10');
+
     const { result } = renderHook(() => useCart());
 
-    act(() => {
-      result.current.addToCart(product);
-      result.current.addToCart({ ...product, id: 2, titulo: 'Otro juego' });
-      result.current.removeFromCart(product.id);
+    await waitFor(() => {
+      expect(result.current.cartItems).toHaveLength(1);
     });
 
-    // cambiar el 2 por un 1 para que falle el test de id unico
-    expect(result.current.cartItems.map((item) => item.id)).toEqual([2]);
-  });
-
-  it('aplica cupones válidos normalizando espacios y mayúsculas', () => {
-    const { result } = renderHook(() => useCart());
-
-    let applied;
-    act(() => {
-      applied = result.current.applyCoupon(' gamer10 ');
-    });
-
-    expect(applied).toBe(true);
-    // cambiar GAMER10 por gamer10 para que falle el test de cupon
-    expect(result.current.coupon).toBe('GAMER10');
-  });
-
-  it('rechaza cupones inválidos y puede limpiar el carrito y el cupón', () => {
-    const { result } = renderHook(() => useCart());
-
-    act(() => {
-      result.current.addToCart(product);
-      result.current.applyCoupon('GAMER10');
-    });
-    let applied;
-    act(() => {
-      applied = result.current.applyCoupon('INVALIDO');
-    });
-    // cambiar false por true para que falle el test de cupon invalido
-    expect(applied).toBe(false);
-
-    act(() => result.current.clearCart());
-
-    expect(result.current.cartItems).toEqual([]);
-    expect(result.current.coupon).toBe('');
-  });
-
-  it('persiste los productos y el cupón en sessionStorage', () => {
-    const { result } = renderHook(() => useCart());
-
-    act(() => {
-      result.current.addToCart(product, 2);
-      result.current.applyCoupon('DUOC2026');
-    });
-
-    expect(JSON.parse(sessionStorage.getItem('gz_carrito'))[0].cantidad).toBe(2);
-    // cambiar DUOC2026 por GAMER10 para que falle el test de cupon persistido
-    expect(sessionStorage.getItem('gz_cupon')).toBe('DUOC2026');
-  });
-
-  it('persiste los cambios de cantidad, eliminación de productos y vaciado del carrito', () => {
-    const { result } = renderHook(() => useCart());
-
-    act(() => {
-      result.current.addToCart(product, 2);
-      result.current.applyCoupon('GAMER10');
-    });
-    act(() => result.current.updateQuantity(product.id, 3));
-    //cambiar 5 a 4 para que falle el test de cantidad persistida
-    expect(JSON.parse(sessionStorage.getItem('gz_carrito'))[0].cantidad).toBe(5);
-
-    act(() => result.current.removeFromCart(product.id));
-    expect(JSON.parse(sessionStorage.getItem('gz_carrito'))).toEqual([]);
-
-    act(() => {
-      result.current.addToCart(product);
-      result.current.clearCart();
-    });
-    expect(JSON.parse(sessionStorage.getItem('gz_carrito'))).toEqual([]);
+    expect(sessionStorage.getItem('gz_carrito')).toBeNull();
     expect(sessionStorage.getItem('gz_cupon')).toBeNull();
-  });
-
-  it('recupera carrito y cupón al crear una nueva instancia del hook', () => {
-    const first = renderHook(() => useCart());
-    act(() => {
-      first.result.current.addToCart(product, 2);
-      first.result.current.applyCoupon('GAMER10');
-    });
-    expect(sessionStorage.getItem('gz_cupon')).toBe('GAMER10');
-    first.unmount();
-
-    const second = renderHook(() => useCart());
-    expect(second.result.current.cartItems[0]).toMatchObject({
-      id: product.id,
-      // cambiar 2 por 3 para que falle el test de cantidad persistida
-      cantidad: 2,
-      categoria: expect.any(String),
-    });
-    expect(second.result.current.coupon).toBe('GAMER10');
-  });
-
-  it('restablece datos dañados del carrito y descarta cupones desconocidos', () => {
-    sessionStorage.setItem('gz_carrito', '{');
-    sessionStorage.setItem('gz_cupon', 'CUPON_INVALIDO');
-
-    const { result } = renderHook(() => useCart());
-
-    expect(result.current.cartItems).toEqual([]);
-    expect(result.current.coupon).toBe('');
-    expect(sessionStorage.getItem('gz_carrito')).toBe('[]');
-    expect(sessionStorage.getItem('gz_cupon')).toBeNull();
-  });
-
-  it('conserva un carrito guardado con id UUID al recargar sin mostrar aviso', () => {
-    const uuidProduct = {
+    expect(obtenerCarrito).toHaveBeenCalledTimes(1);
+    expect(result.current.cartItems[0]).toEqual({
       id: 'a5000000-0000-4000-8000-000000000001',
       titulo: 'Elden Ring',
-      categoria: 'Action RPG',
-      precio: 59990,
       imagen: 'src/img/elden_ring.jpg',
-    };
-
-    const first = renderHook(() => useCart());
-    act(() => {
-      first.result.current.addToCart(uuidProduct, 2);
-    });
-    first.unmount();
-
-    const second = renderHook(() => useCart());
-    expect(second.result.current.cartItems).toHaveLength(1);
-    expect(second.result.current.cartItems[0]).toMatchObject({
-      id: uuidProduct.id,
-      titulo: 'Elden Ring',
+      precio: 59990,
       cantidad: 2,
+      subtotal: 119980,
     });
-    expect(getStorageWarning()).toBe('');
+    expect(result.current.coupon).toEqual({ code: 'GAMER10', discountPercent: 10 });
+    expect(result.current.subtotal).toBe(119980);
+    expect(result.current.discountAmount).toBe(11998);
+    expect(result.current.includedVat).toBe(17240);
+    expect(result.current.total).toBe(107982);
+    expect(result.current.version).toBe(3);
+    expect(result.current.totalCount).toBe(2);
+  });
+
+  it('mantiene el carrito vacío sin llamar al backend para visitantes o ADMINISTRADOR', () => {
+    useSesion.mockReturnValue({ usuario: null, cargando: false });
+    const guest = renderHook(() => useCart());
+    expect(guest.result.current.cartItems).toEqual([]);
+    expect(obtenerCarrito).not.toHaveBeenCalled();
+
+    useSesion.mockReturnValue({
+      usuario: { id: 'a-1', correo: 'admin@duoc.cl', rol: 'ADMINISTRADOR' },
+      cargando: false,
+    });
+    const admin = renderHook(() => useCart());
+    expect(admin.result.current.cartItems).toEqual([]);
+    expect(obtenerCarrito).not.toHaveBeenCalled();
+  });
+
+  it('limpia el estado del carrito al cerrar sesión', async () => {
+    const { result, rerender } = renderHook(() => useCart());
+    await waitFor(() => expect(result.current.cartItems).toHaveLength(1));
+
+    useSesion.mockReturnValue({ usuario: null, cargando: false });
+    rerender();
+
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.total).toBe(0);
+    expect(result.current.coupon).toBeNull();
+  });
+
+  it('ejecuta mutaciones contra carritoApi y recarga GET /cart después de cada una sin escribir sessionStorage', async () => {
+    const { result } = renderHook(() => useCart());
+    await waitFor(() => expect(result.current.cartItems).toHaveLength(1));
+
+    await act(async () => {
+      await result.current.addToCart({ id: 'uuid-2' }, 1);
+    });
+    expect(agregarProducto).toHaveBeenCalledWith('uuid-2', 1);
+
+    await act(async () => {
+      await result.current.updateQuantity('a5000000-0000-4000-8000-000000000001', 1);
+    });
+    expect(cambiarCantidad).toHaveBeenCalledWith('a5000000-0000-4000-8000-000000000001', 3);
+
+    await act(async () => {
+      await result.current.applyCoupon(' gamer10 ');
+    });
+    expect(aplicarCupon).toHaveBeenCalledWith('GAMER10');
+
+    await act(async () => {
+      await result.current.clearCoupon();
+    });
+    expect(quitarCupon).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await result.current.removeFromCart('a5000000-0000-4000-8000-000000000001');
+    });
+    expect(quitarProducto).toHaveBeenCalledWith('a5000000-0000-4000-8000-000000000001');
+
+    await act(async () => {
+      await result.current.clearCart();
+    });
+    expect(vaciarCarrito).toHaveBeenCalledTimes(1);
+
+    expect(obtenerCarrito).toHaveBeenCalledTimes(7); // 1 inicial + 6 recargas
+    expect(sessionStorage.getItem('gz_carrito')).toBeNull();
+    expect(sessionStorage.getItem('gz_cupon')).toBeNull();
   });
 });

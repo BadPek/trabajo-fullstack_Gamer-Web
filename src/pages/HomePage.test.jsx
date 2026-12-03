@@ -4,6 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import { listarJuegos } from '@/services/catalogoApi';
 import { HomePage } from './HomePage';
 
+vi.mock('@/context/SesionContext', () => ({
+  useSesion: vi.fn(() => ({ usuario: null, cargando: false })),
+}));
+
 vi.mock('@/services/catalogoApi', () => ({
   listarJuegos: vi.fn(),
 }));

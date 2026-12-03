@@ -8,10 +8,11 @@ vi.mock('@/context/SesionContext', () => ({
   useSesion: vi.fn(),
 }));
 
-const renderGuestRoute = (initialPath) => render(
-  <MemoryRouter initialEntries={[initialPath]}>
+const renderGuestRoute = (initialEntry) => render(
+  <MemoryRouter initialEntries={[initialEntry]}>
     <Routes>
       <Route path="/" element={<h1>Inicio GamerZone</h1>} />
+      <Route path="/productos" element={<h1>Catálogo GamerZone</h1>} />
       <Route path="/admin" element={<h1>Panel Admin</h1>} />
       <Route
         path="/login"
@@ -73,6 +74,17 @@ describe('GuestRoute', () => {
     renderGuestRoute(path);
 
     expect(screen.getByRole('heading', { name: 'Inicio GamerZone' })).toBeInTheDocument();
+  });
+
+  it('con sesión de CLIENTE y state.from en /login redirige a state.from', () => {
+    useSesion.mockReturnValue({
+      usuario: { correo: 'ana@gmail.com', rol: 'CLIENTE' },
+      cargando: false,
+    });
+
+    renderGuestRoute({ pathname: '/login', state: { from: '/productos' } });
+
+    expect(screen.getByRole('heading', { name: 'Catálogo GamerZone' })).toBeInTheDocument();
   });
 
   it.each(['/login', '/registro'])('con sesión de ADMINISTRADOR redirige %s a /admin', (path) => {

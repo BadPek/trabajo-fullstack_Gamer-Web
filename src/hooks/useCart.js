@@ -1,107 +1,186 @@
-import { useEffect, useState } from 'react';
-import { isValidCoupon } from '@/utils/cartUtils';
-import { juegosData } from '@/data/juegosData';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSesion } from '@/context/SesionContext';
 import {
-  readSessionJson,
-  readValidatedSessionValue,
-  removeSessionValue,
-  writeSessionValue,
-} from '@/utils/sessionStorageUtils';
+  agregarProducto,
+  aplicarCupon,
+  cambiarCantidad,
+  obtenerCarrito,
+  quitarCupon,
+  quitarProducto,
+  vaciarCarrito,
+} from '@/services/carritoApi';
 
-const CART_KEY = 'gz_carrito';
-const COUPON_KEY = 'gz_cupon';
+const LEGACY_KEYS = ['gz_carrito', 'gz_cupon'];
 
-const isStoredCart = (cart) =>
-  Array.isArray(cart) && cart.every((item) =>
-    item
-    && (typeof item.id === 'number' || (typeof item.id === 'string' && item.id.trim().length > 0))
-    && typeof item.titulo === 'string'
-    && typeof item.precio === 'number'
-    && Number.isFinite(item.precio)
-    && Number.isInteger(item.cantidad)
-    && item.cantidad > 0
-  );
+const EMPTY_CART = {
+  version: 0,
+  cartItems: [],
+  coupon: null,
+  subtotal: 0,
+  discountAmount: 0,
+  includedVat: 0,
+  total: 0,
+};
 
-const readStoredCart = () => {
-  const cart = readSessionJson(CART_KEY, {
-    fallback: [],
-    isValid: isStoredCart,
-    label: 'el carrito',
-  });
-  return cart.map((item) => ({
-    ...item,
-    categoria: item.categoria || juegosData.find((game) => game.id === item.id)?.categoria || 'Videojuego',
-  }));
+const clearLegacyCartStorage = () => {
+  try {
+    LEGACY_KEYS.forEach((key) => window.sessionStorage.removeItem(key));
+  } catch {
+    // Ignorar si sessionStorage no está disponible.
+  }
+};
+
+const mapServerCart = (data) => {
+  if (!data) return EMPTY_CART;
+  const cartItems = Array.isArray(data.items)
+    ? data.items.map((item) => ({
+        id: item.productId,
+        titulo: item.titulo,
+        imagen: item.imagen,
+        precio: item.precioUnitario,
+        cantidad: item.cantidad,
+        subtotal: item.subtotal,
+      }))
+    : [];
+
+  return {
+    version: data.version ?? 0,
+    cartItems,
+    coupon: data.coupon || null,
+    subtotal: data.subtotal ?? 0,
+    discountAmount: data.discountAmount ?? 0,
+    includedVat: data.includedVat ?? 0,
+    total: data.total ?? 0,
+  };
 };
 
 export const useCart = () => {
-  const [cartItems, setCartItems] = useState(readStoredCart);
-  const [coupon, setCoupon] = useState(() => readValidatedSessionValue(COUPON_KEY, {
-    fallback: '',
-    isValid: isValidCoupon,
-    label: 'el cupón',
-  }));
+  const { usuario, cargando: sesionCargando } = useSesion();
+  const esCliente = usuario?.rol === 'CLIENTE';
+
+  const [cart, setCart] = useState(EMPTY_CART);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const busyRef = useRef(false);
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+
+  const reloadCart = useCallback(async () => {
+    if (!esCliente) {
+      setCart(EMPTY_CART);
+      setError('');
+      return EMPTY_CART;
+    }
+
+    setLoading(true);
+    setError('');
+    try {
+      const data = await obtenerCarrito();
+      const mapped = mapServerCart(data);
+      setCart(mapped);
+      return mapped;
+    } catch (err) {
+      setError(err?.message || 'No se pudo cargar el carrito.');
+      return cartRef.current;
+    } finally {
+      setLoading(false);
+    }
+  }, [esCliente]);
 
   useEffect(() => {
-    writeSessionValue(CART_KEY, JSON.stringify(cartItems));
-  }, [cartItems]);
+    clearLegacyCartStorage();
+  }, []);
 
   useEffect(() => {
-    if (coupon) writeSessionValue(COUPON_KEY, coupon);
-    else removeSessionValue(COUPON_KEY);
-  }, [coupon]);
+    if (sesionCargando) return;
+    if (!esCliente) {
+      setCart(EMPTY_CART);
+      setError('');
+      setLoading(false);
+      return;
+    }
+    reloadCart();
+  }, [esCliente, usuario?.id, sesionCargando, reloadCart]);
 
-  const addToCart = (product, quantity = 1) => {
-    const category = product.categoria || juegosData.find((game) => game.id === product.id)?.categoria;
-    const cartProduct = { ...product, categoria: category || 'Videojuego' };
+  const runMutation = useCallback(async (mutationFn) => {
+    if (!esCliente || busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await mutationFn();
+      const data = await obtenerCarrito();
+      setCart(mapServerCart(data));
+      return true;
+    } catch (err) {
+      setError(err?.message || 'No se pudo actualizar el carrito.');
+      throw err;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, [esCliente]);
 
-    setCartItems((currentItems) => {
-      const existingItem = currentItems.find((item) => item.id === cartProduct.id);
-      if (existingItem) {
-        return currentItems.map((item) =>
-          item.id === cartProduct.id ? { ...item, cantidad: item.cantidad + quantity } : item
-        );
-      }
+  const addToCart = useCallback(async (product, quantity = 1) => {
+    const productId = product?.id ?? product;
+    const qty = Math.min(99, Math.max(1, Number(quantity) || 1));
+    return runMutation(() => agregarProducto(productId, qty));
+  }, [runMutation]);
 
-      return [...currentItems, { ...cartProduct, cantidad: quantity }];
-    });
-  };
+  const updateQuantity = useCallback(async (productId, change) => {
+    const currentItem = cartRef.current.cartItems.find((item) => item.id === productId);
+    if (!currentItem) return false;
+    const nextQty = currentItem.cantidad + change;
+    if (nextQty <= 0) {
+      return runMutation(() => quitarProducto(productId));
+    }
+    return runMutation(() => cambiarCantidad(productId, Math.min(99, nextQty)));
+  }, [runMutation]);
 
-  const updateQuantity = (id, change) => {
-    setCartItems((currentItems) =>
-      currentItems
-        .map((item) => (item.id === id ? { ...item, cantidad: item.cantidad + change } : item))
-        .filter((item) => item.cantidad > 0)
-    );
-  };
+  const removeFromCart = useCallback(
+    async (productId) => runMutation(() => quitarProducto(productId)),
+    [runMutation]
+  );
 
-  const removeFromCart = (id) => {
-    setCartItems((currentItems) => currentItems.filter((item) => item.id !== id));
-  };
+  const clearCart = useCallback(
+    async () => runMutation(() => vaciarCarrito()),
+    [runMutation]
+  );
 
-  const clearCart = () => {
-    setCartItems([]);
-    setCoupon('');
-  };
+  const applyCoupon = useCallback(
+    async (code) => {
+      const normalized = code.trim().toUpperCase();
+      return runMutation(() => aplicarCupon(normalized));
+    },
+    [runMutation]
+  );
 
-  const applyCoupon = (code) => {
-    const normalizedCode = code.trim().toUpperCase();
-    if (!isValidCoupon(normalizedCode)) return false;
-    setCoupon(normalizedCode);
-    return true;
-  };
+  const clearCoupon = useCallback(
+    async () => runMutation(() => quitarCupon()),
+    [runMutation]
+  );
 
-  const totalCount = cartItems.reduce((total, item) => total + item.cantidad, 0);
+  const totalCount = cart.cartItems.reduce((sum, item) => sum + item.cantidad, 0);
 
   return {
-    cartItems,
-    coupon,
+    cartItems: cart.cartItems,
+    coupon: cart.coupon,
+    subtotal: cart.subtotal,
+    discountAmount: cart.discountAmount,
+    includedVat: cart.includedVat,
+    total: cart.total,
+    version: cart.version,
     totalCount,
+    loading,
+    busy,
+    error,
+    reloadCart,
     addToCart,
     updateQuantity,
     removeFromCart,
     clearCart,
     applyCoupon,
-    clearCoupon: () => setCoupon(''),
+    clearCoupon,
   };
 };

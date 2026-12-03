@@ -118,6 +118,15 @@ export const Navbar = ({ cartCount = 0 }) => {
                     id="account-menu"
                   >
                     <span className="dropdown-item-text">{usuario.correo}</span>
+                    {!isAdmin && (
+                      <Link
+                        to="/mis-pedidos"
+                        className="dropdown-item"
+                        onClick={closeMenu}
+                      >
+                        Mis pedidos
+                      </Link>
+                    )}
                     <button
                       className="dropdown-item"
                       type="button"
