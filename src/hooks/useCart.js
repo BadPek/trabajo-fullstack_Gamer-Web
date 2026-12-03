@@ -14,7 +14,7 @@ const COUPON_KEY = 'gz_cupon';
 const isStoredCart = (cart) =>
   Array.isArray(cart) && cart.every((item) =>
     item
-    && typeof item.id === 'number'
+    && (typeof item.id === 'number' || (typeof item.id === 'string' && item.id.trim().length > 0))
     && typeof item.titulo === 'string'
     && typeof item.precio === 'number'
     && Number.isFinite(item.precio)

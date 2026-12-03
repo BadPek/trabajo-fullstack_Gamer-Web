@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useCart } from './useCart';
-import { dismissStorageWarning } from '@/utils/sessionStorageUtils';
+import { dismissStorageWarning, getStorageWarning } from '@/utils/sessionStorageUtils';
 
 
 //npm test --run src\pages\useCart.test.jsx
@@ -157,5 +157,30 @@ describe('useCart', () => {
     expect(result.current.coupon).toBe('');
     expect(sessionStorage.getItem('gz_carrito')).toBe('[]');
     expect(sessionStorage.getItem('gz_cupon')).toBeNull();
+  });
+
+  it('conserva un carrito guardado con id UUID al recargar sin mostrar aviso', () => {
+    const uuidProduct = {
+      id: 'a5000000-0000-4000-8000-000000000001',
+      titulo: 'Elden Ring',
+      categoria: 'Action RPG',
+      precio: 59990,
+      imagen: 'src/img/elden_ring.jpg',
+    };
+
+    const first = renderHook(() => useCart());
+    act(() => {
+      first.result.current.addToCart(uuidProduct, 2);
+    });
+    first.unmount();
+
+    const second = renderHook(() => useCart());
+    expect(second.result.current.cartItems).toHaveLength(1);
+    expect(second.result.current.cartItems[0]).toMatchObject({
+      id: uuidProduct.id,
+      titulo: 'Elden Ring',
+      cantidad: 2,
+    });
+    expect(getStorageWarning()).toBe('');
   });
 });
