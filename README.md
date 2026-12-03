@@ -1,6 +1,29 @@
-# GamerZone — Frontend
+# GamerZone — Fullstack (Frontend + Backend)
 
 Aplicación web de la tienda de videojuegos **GamerZone**, integrada con el backend de microservicios a través del API Gateway (catálogo público, autenticación única por roles, registro, contacto y panel de administración de juegos con subida de imágenes).
+
+## Estructura del repositorio
+
+- **Raíz (`/`)**: Frontend en React 18 + Vite (Nginx en Docker, puerto `5173`).
+- **`backend/`**: Backend de microservicios Spring Boot + Oracle + API Gateway (puerto `8080`, con su propio `README.md` y `docker-compose.yml`).
+
+### Levantar todo con Docker
+
+1. Configura `backend/.env` a partir de `backend/.env.example` y levanta el backend:
+
+```bash
+cd backend
+docker compose up -d --build
+```
+
+2. Desde la raíz del repositorio levanta el frontend:
+
+```bash
+cd ..
+docker compose up -d --build
+```
+
+3. Abre `http://localhost:5173` en tu navegador.
 
 ## Stack
 
