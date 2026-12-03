@@ -1,0 +1,147 @@
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    compatibility-verifier:
+      enabled: false
+    gateway:
+      server:
+        webflux:
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              '[/**]':
+                allowedOrigins: "${FRONTEND_ORIGIN:http://localhost:5173}"
+                allowedMethods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowedHeaders:
+                  - Authorization
+                  - Content-Type
+                  - X-XSRF-TOKEN
+                  - X-CSRF-TOKEN
+                  - Idempotency-Key
+                allowCredentials: true
+          routes:
+            - id: auth-login-rate-limit
+              uri: lb://MS-AUTH
+              predicates:
+                - Path=/api/v1/auth/login
+                - Method=POST
+              filters:
+                - name: IpRateLimit
+                  args:
+                    requests: 10
+                    durationSeconds: 60
+            - id: auth-refresh-rate-limit
+              uri: lb://MS-AUTH
+              predicates:
+                - Path=/api/v1/auth/refresh
+                - Method=POST
+              filters:
+                - name: IpRateLimit
+                  args:
+                    requests: 10
+                    durationSeconds: 60
+            - id: auth-register-rate-limit
+              uri: lb://MS-AUTH
+              predicates:
+                - Path=/api/v1/auth/register
+                - Method=POST
+              filters:
+                - name: IpRateLimit
+                  args:
+                    requests: 5
+                    durationSeconds: 3600
+            - id: contact-message-rate-limit
+              uri: lb://MS-CONTACTO
+              predicates:
+                - Path=/api/v1/contact-messages
+                - Method=POST
+              filters:
+                - name: IpRateLimit
+                  args:
+                    requests: 5
+                    durationSeconds: 3600
+            - id: auth-service
+              uri: lb://MS-AUTH
+              predicates:
+                - Path=/api/v1/auth/**,/api/v1/admin/users,/api/v1/admin/users/**,/.well-known/jwks.json,/oauth2/jwks
+            - id: catalogo-service
+              uri: lb://MS-CATALOGO
+              predicates:
+                - Path=/api/v1/products,/api/v1/products/**,/api/v1/admin/products,/api/v1/admin/products/**
+            - id: carrito-service
+              uri: lb://MS-CARRITO
+              predicates:
+                - Path=/api/v1/cart/**,/api/v1/cart,/api/v1/carrito/**,/api/v1/carrito
+            - id: pedido-service
+              uri: lb://MS-PEDIDO
+              predicates:
+                - Path=/api/v1/orders,/api/v1/orders/**,/api/v1/admin/orders,/api/v1/admin/orders/**
+            - id: contacto-service
+              uri: lb://MS-CONTACTO
+              predicates:
+                - Path=/api/v1/contact-messages,/api/v1/contact-messages/**,/api/v1/contactos,/api/v1/contactos/**,/api/v1/admin/contact-messages,/api/v1/admin/contact-messages/**
+            - id: auth-openapi
+              uri: lb://MS-AUTH
+              predicates:
+                - Path=/v3/api-docs/ms-auth
+              filters:
+                - SetPath=/v3/api-docs
+            - id: catalogo-openapi
+              uri: lb://MS-CATALOGO
+              predicates:
+                - Path=/v3/api-docs/ms-catalogo
+              filters:
+                - SetPath=/v3/api-docs
+            - id: carrito-openapi
+              uri: lb://MS-CARRITO
+              predicates:
+                - Path=/v3/api-docs/ms-carrito
+              filters:
+                - SetPath=/v3/api-docs
+            - id: pedido-openapi
+              uri: lb://MS-PEDIDO
+              predicates:
+                - Path=/v3/api-docs/ms-pedido
+              filters:
+                - SetPath=/v3/api-docs
+            - id: contacto-openapi
+              uri: lb://MS-CONTACTO
+              predicates:
+                - Path=/v3/api-docs/ms-contacto
+              filters:
+                - SetPath=/v3/api-docs
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWKS_URI:http://localhost:8082/.well-known/jwks.json}
+server:
+  port: ${SERVER_PORT:8080}
+eureka:
+  client:
+    enabled: ${EUREKA_CLIENT_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8086/eureka}
+springdoc:
+  api-docs:
+    version: OPENAPI_3_1
+  swagger-ui:
+    urls:
+      - name: ms-auth
+        url: /v3/api-docs/ms-auth
+      - name: ms-catalogo
+        url: /v3/api-docs/ms-catalogo
+      - name: ms-carrito
+        url: /v3/api-docs/ms-carrito
+      - name: ms-pedido
+        url: /v3/api-docs/ms-pedido
+      - name: ms-contacto
+        url: /v3/api-docs/ms-contacto
+    urls-primary-name: ms-auth
