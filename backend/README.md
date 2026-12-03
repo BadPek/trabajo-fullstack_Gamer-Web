@@ -2,24 +2,33 @@
 
 Backend de microservicios de **GamerZone** (Spring Boot 4.1.2, Java 21, Oracle 21c XE, Flyway, Eureka y Spring Cloud Gateway).
 
-El frontend se encuentra en el repositorio separado **`trabajo-fullstack_Gamer-Web`** y corre en `http://localhost:5173`.
+La solución completa corre en **3 contenedores**: **`oracle`**, **`backend`** (este repositorio, con los 7 servicios Java integrados) y **`frontend`** (repositorio separado **`trabajo-fullstack_Gamer-Web`**, publicado en `http://localhost:5173`).
 
 ---
 
-## Arquitectura y servicios
+## Arquitectura (3 contenedores)
 
-Solo **`api-gateway` (`8080`)** queda publicado hacia el host. El resto de los contenedores se comunican únicamente por la red privada de Docker Compose (`gamerzone-net`).
+En este repositorio `docker-compose.yml` levanta **2 contenedores** en la red privada `gamerzone-net`, publicando únicamente el puerto **`8080`**:
 
-| Carpeta / Servicio | Puerto | Publicado | Rol |
-|---|---:|---|---|
-| `api-gateway` | 8080 | Sí (`8080:8080`) | Entrada única HTTP, ruteo vía Eureka, rate limiting, CORS y Swagger unificado |
-| `ms-catalogo` | 8081 | No | Catálogo público/admin de juegos y subida/entrega de imágenes |
-| `ms-auth` | 8082 | No | Registro, login, sesiones (refresh cookie + CSRF), emisión JWT/JWKS y usuarios admin |
-| `ms-carrito` | 8083 | No | Carrito autenticado, cupones, cotizaciones firmadas (HMAC) y reservas |
-| `ms-pedido` | 8084 | No | Creación idempotente de pedidos con snapshots e historial |
-| `ms-contacto` | 8085 | No | Formulario público de contacto y gestión admin de mensajes |
-| `ms-discovery` | 8086 | No | Servidor Eureka para registro y descubrimiento de servicios |
-| `oracle` + `oracle-init` | 1521 | No | Oracle 21c XE (`XEPDB1`) y paso inicial que crea los 5 usuarios `MS_*` |
+| Contenedor | Puertos | Publicado | Contenido |
+|---|---|---|---|
+| `oracle` | 1521 (interno) | No | Oracle 21c XE (`XEPDB1`) con inicialización automática de los 5 usuarios `MS_*` (`/container-entrypoint-startdb.d/01-init-users.sh`) |
+| `backend` | 8080–8086 (internos) | Sí (`8080:8080`) | Los 7 servicios Java gestionados por `docker/backend/start-backend.sh` (usuario `10001`, comunicación interna por `localhost` y logs con prefijo `[servicio]`) |
+| `frontend` *(otro repo)* | 5173 | Sí (`5173`) | Aplicación web en `trabajo-fullstack_Gamer-Web` |
+
+### Servicios dentro del contenedor `backend`
+
+| Carpeta / Servicio | Puerto interno | Rol |
+|---|---:|---|
+| `api-gateway` | 8080 | Entrada única HTTP (publicada al host), ruteo vía Eureka, rate limiting, CORS y Swagger unificado |
+| `ms-catalogo` | 8081 | Catálogo público/admin de juegos y subida/entrega de imágenes (`/app/media`) |
+| `ms-auth` | 8082 | Registro, login, sesiones (refresh cookie + CSRF), emisión JWT/JWKS y usuarios admin |
+| `ms-carrito` | 8083 | Carrito autenticado, cupones, cotizaciones firmadas (HMAC) y reservas |
+| `ms-pedido` | 8084 | Creación idempotente de pedidos con snapshots e historial |
+| `ms-contacto` | 8085 | Formulario público de contacto y gestión admin de mensajes |
+| `ms-discovery` | 8086 | Servidor Eureka para registro y descubrimiento de servicios |
+
+*(Los `Dockerfile` individuales de cada módulo se conservan por compatibilidad).*
 
 ---
 
@@ -42,17 +51,17 @@ Solo **`api-gateway` (`8080`)** queda publicado hacia el host. El resto de los c
    docker run --rm eclipse-temurin:21-jre sh -c 'openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /tmp/k.pem 2>/dev/null; echo JWT_PRIVATE_KEY=$(openssl pkcs8 -topk8 -nocrypt -in /tmp/k.pem -outform DER | base64 -w0); echo JWT_PUBLIC_KEY=$(openssl pkey -in /tmp/k.pem -pubout -outform DER | base64 -w0)'
    ```
 
-3. Construye y levanta toda la pila:
+3. Construye y levanta `oracle` y `backend`:
    ```powershell
    docker compose up -d --build
    ```
 
-4. Revisa el estado y los logs:
+4. Revisa el estado y los logs (cada línea de `backend` lleva prefijo `[ms-auth]`, `[ms-catalogo]`, `[api-gateway]`, etc.):
    ```powershell
    docker compose ps
-   docker compose logs -f api-gateway
+   docker compose logs -f backend
    ```
-   Espera a que todos los servicios queden `healthy` (`oracle-init` termina con `Exited (0)`).
+   Espera a que `oracle` y `backend` aparezcan como `healthy`.
 
 ---
 
@@ -82,7 +91,7 @@ Solo **`api-gateway` (`8080`)** queda publicado hacia el host. El resto de los c
 
 - **Catálogo (`V2`):** carga automáticamente **6 juegos de ejemplo** con UUIDs fijos.
 - **Cupones (`ms-carrito`):** vienen precargados **`GAMER10`** y **`DUOC2026`** (10 % de descuento).
-- **Fotos del catálogo:** las imágenes subidas en `POST /api/v1/admin/products/media` se guardan en el volumen Docker **`catalogo_media`** (`/app/media` de `ms-catalogo`) y se sirven en `GET /api/v1/products/media/{archivo}`.
+- **Fotos del catálogo:** las imágenes subidas en `POST /api/v1/admin/products/media` persisten en el volumen Docker **`catalogo_media`** (`/app/media` dentro de `backend`) y se sirven en `GET /api/v1/products/media/{archivo}`.
 - **Apagar conservando datos y fotos:**
   ```powershell
   docker compose down
