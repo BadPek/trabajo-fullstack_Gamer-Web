@@ -12,6 +12,13 @@ import {
   reactivar,
   subirFoto,
 } from '@/services/adminCatalogoApi';
+import {
+  actualizarEstadoMensaje,
+  eliminarMensaje,
+  listarMensajes,
+  obtenerMensaje,
+} from '@/services/adminContactoApi';
+import { listarPedidos, obtenerPedido } from '@/services/adminPedidoApi';
 import { AdminPage } from './AdminPage';
 
 vi.mock('@/context/SesionContext', () => ({
@@ -26,6 +33,18 @@ vi.mock('@/services/adminCatalogoApi', () => ({
   archivar: vi.fn(),
   reactivar: vi.fn(),
   subirFoto: vi.fn(),
+}));
+
+vi.mock('@/services/adminPedidoApi', () => ({
+  listarPedidos: vi.fn(),
+  obtenerPedido: vi.fn(),
+}));
+
+vi.mock('@/services/adminContactoApi', () => ({
+  listarMensajes: vi.fn(),
+  obtenerMensaje: vi.fn(),
+  actualizarEstadoMensaje: vi.fn(),
+  eliminarMensaje: vi.fn(),
 }));
 
 const mockGames = [
@@ -85,10 +104,54 @@ const mockDetail = {
   },
 };
 
-const renderAdminPage = () => render(
-  <MemoryRouter initialEntries={['/admin']}>
+const mockOrders = [
+  {
+    id: '11111111-2222-4333-8444-555555555555',
+    estado: 'REGISTRADO_SIN_PAGO',
+    moneda: 'CLP',
+    total: 53991,
+    creadoEn: '2026-04-10T15:30:00Z',
+    items: [
+      {
+        productoId: 'uuid-1',
+        nombreProducto: 'Elden Ring',
+        cantidad: 1,
+        precioUnitario: 59990,
+        subtotal: 59990,
+      },
+    ],
+  },
+];
+
+const mockMessages = [
+  {
+    id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    userId: 'user-123',
+    nombre: 'Camila Rojas',
+    correo: 'camila@duoc.cl',
+    asunto: 'Consulta sobre envío digital',
+    mensaje: 'Hola, ¿cuánto demora en llegar el código del juego?',
+    estado: 'RECIBIDO',
+    creadoEn: '2026-04-11T10:00:00Z',
+    actualizadoEn: '2026-04-11T10:00:00Z',
+  },
+  {
+    id: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    userId: null,
+    nombre: 'Visitante Anónimo',
+    correo: 'visitante@gmail.com',
+    asunto: 'Consulta general',
+    mensaje: '¿Aceptan devoluciones?',
+    estado: 'CERRADO',
+    creadoEn: '2026-04-09T12:00:00Z',
+    actualizadoEn: '2026-04-10T09:00:00Z',
+  },
+];
+
+const renderAdminPage = (initialEntry = '/admin') => render(
+  <MemoryRouter initialEntries={[initialEntry]}>
     <Routes>
-      <Route path="/admin" element={<AdminPage />} />
+      <Route path="/admin/*" element={<AdminPage />} />
       <Route path="/login" element={<div>Login Redirigido</div>} />
     </Routes>
   </MemoryRouter>
@@ -113,6 +176,29 @@ describe('AdminPage', () => {
     actualizar.mockResolvedValue(mockDetail);
     crear.mockResolvedValue(mockDetail);
     subirFoto.mockResolvedValue('media/nueva.png');
+
+    listarPedidos.mockResolvedValue({
+      content: mockOrders,
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    obtenerPedido.mockResolvedValue(mockOrders[0]);
+
+    listarMensajes.mockResolvedValue({
+      content: mockMessages,
+      page: 0,
+      size: 20,
+      totalElements: 2,
+      totalPages: 1,
+    });
+    obtenerMensaje.mockResolvedValue(mockMessages[0]);
+    actualizarEstadoMensaje.mockResolvedValue({
+      ...mockMessages[0],
+      estado: 'LEIDO',
+    });
+    eliminarMensaje.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -120,7 +206,7 @@ describe('AdminPage', () => {
     vi.clearAllMocks();
   });
 
-  it('muestra la tabla con estados Activo/Archivado y permite cerrar sesión', async () => {
+  it('muestra los 3 botones de navegación, la tabla de catálogo y permite cerrar sesión', async () => {
     const user = userEvent.setup();
     renderAdminPage();
 
@@ -129,10 +215,25 @@ describe('AdminPage', () => {
     expect(screen.getByText('Activo')).toBeInTheDocument();
     expect(screen.getByText('Archivado')).toBeInTheDocument();
 
+    const nav = screen.getByRole('navigation', { name: 'Secciones de administración' });
+    expect(within(nav).getByRole('link', { name: /Gestión de catálogo/i })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: /Gestión pedidos/i })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: /Gestión contacto/i })).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
 
     expect(logoutMock).toHaveBeenCalledOnce();
     expect(await screen.findByText('Login Redirigido')).toBeInTheDocument();
+  });
+
+  it('permite filtrar el catálogo por estado (Activos / Archivados)', async () => {
+    const user = userEvent.setup();
+    renderAdminPage();
+
+    await screen.findByText('Elden Ring');
+    await user.click(screen.getByRole('button', { name: 'Archivados' }));
+
+    expect(listar).toHaveBeenCalledWith('ARCHIVED');
   });
 
   it('permite archivar y reactivar juegos usando un modal de React (sin window.confirm)', async () => {
@@ -185,5 +286,99 @@ describe('AdminPage', () => {
       })
     );
     expect(subirFoto).not.toHaveBeenCalled();
+  });
+
+  it('navega a Gestión pedidos, muestra los pedidos, detecta descuento y abre el detalle', async () => {
+    const user = userEvent.setup();
+    renderAdminPage();
+
+    await screen.findByText('Elden Ring');
+    await user.click(screen.getByRole('link', { name: /Gestión pedidos/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Gestión pedidos' })).toBeInTheDocument();
+    expect(await screen.findByText('#11111111')).toBeInTheDocument();
+    expect(screen.getByText('Con cupón')).toBeInTheDocument();
+    expect(screen.getByText('REGISTRADO_SIN_PAGO')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Ver detalle' }));
+    expect(obtenerPedido).toHaveBeenCalledWith('11111111-2222-4333-8444-555555555555');
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Elden Ring');
+    expect(dialog).toHaveTextContent('Descuento aplicado (cupón)');
+    expect(dialog).toHaveTextContent('11111111-2222-4333-8444-555555555555');
+  });
+
+  it('en Gestión pedidos permite buscar por ID exacto y valida rango de fechas inválido', async () => {
+    const user = userEvent.setup();
+    renderAdminPage('/admin/pedidos');
+
+    await screen.findByText('#11111111');
+
+    await user.type(screen.getByLabelText('Desde'), '2026-05-10');
+    await user.type(screen.getByLabelText('Hasta'), '2026-05-01');
+    await user.click(screen.getByRole('button', { name: 'Filtrar' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent("La fecha 'Desde' debe ser anterior o igual a 'Hasta'.");
+
+    await user.type(screen.getByLabelText('Buscar por ID exacto'), '11111111-2222-4333-8444-555555555555');
+    await user.click(screen.getByRole('button', { name: 'Buscar ID' }));
+
+    expect(obtenerPedido).toHaveBeenCalledWith('11111111-2222-4333-8444-555555555555');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('navega a Gestión contacto, ve mensajes sin auto-marcar leído, cambia estado manualmente y elimina con modal', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm');
+
+    renderAdminPage('/admin/contacto');
+
+    expect(await screen.findByRole('heading', { name: 'Gestión contacto' })).toBeInTheDocument();
+    expect(await screen.findByText('Camila Rojas')).toBeInTheDocument();
+    expect(screen.getByText('Cliente registrado')).toBeInTheDocument();
+    expect(screen.getByText('Visitante')).toBeInTheDocument();
+
+    // Al abrir "Ver mensaje", NO debe cambiar estado automáticamente
+    const verButtons = screen.getAllByRole('button', { name: 'Ver mensaje' });
+    await user.click(verButtons[0]);
+
+    expect(obtenerMensaje).toHaveBeenCalledWith('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
+    expect(actualizarEstadoMensaje).not.toHaveBeenCalled();
+
+    const detailDialog = await screen.findByRole('dialog');
+    expect(detailDialog).toHaveTextContent('¿cuánto demora en llegar el código del juego?');
+    expect(within(detailDialog).getByRole('link', { name: /Responder por correo/i }))
+      .toHaveAttribute('href', expect.stringContaining('mailto:camila@duoc.cl'));
+
+    // Botón manual "Marcar como leído" dentro del modal
+    await user.click(within(detailDialog).getByRole('button', { name: 'Marcar como leído' }));
+    expect(actualizarEstadoMensaje).toHaveBeenCalledWith('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'LEIDO');
+
+    // Cerrar modal de detalle y eliminar con modal de confirmación
+    await user.click(within(detailDialog).getByRole('button', { name: 'Cerrar ventana' }));
+    const deleteButtons = screen.getAllByRole('button', { name: 'Eliminar' });
+    await user.click(deleteButtons[0]);
+
+    const deleteDialog = await screen.findByRole('dialog');
+    expect(deleteDialog).toHaveTextContent('Camila Rojas');
+    await user.click(within(deleteDialog).getByRole('button', { name: 'Confirmar' }));
+
+    expect(eliminarMensaje).toHaveBeenCalledWith('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
+    expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it('en Gestión contacto permite filtrar por estado', async () => {
+    const user = userEvent.setup();
+    renderAdminPage('/admin/contacto');
+
+    await screen.findByText('Camila Rojas');
+    await user.click(screen.getByRole('button', { name: 'Recibidos' }));
+
+    expect(listarMensajes).toHaveBeenCalledWith(expect.objectContaining({
+      page: 0,
+      size: 20,
+      status: 'RECIBIDO',
+    }));
   });
 });

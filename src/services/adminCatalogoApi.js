@@ -1,7 +1,11 @@
 import { apiRequest } from './apiClient';
 
-export const listar = async () => {
-  const data = await apiRequest('/api/v1/admin/products?size=100', { method: 'GET' });
+export const listar = async (status = '') => {
+  const params = new URLSearchParams({ size: '100' });
+  if (status) {
+    params.set('status', status);
+  }
+  const data = await apiRequest(`/api/v1/admin/products?${params.toString()}`, { method: 'GET' });
   return Array.isArray(data?.content) ? data.content : [];
 };
 

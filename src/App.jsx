@@ -59,7 +59,7 @@ function AppContent() {
           <Route path="/noticias" element={<NewsPage />} />
           <Route path="/nosotros" element={<AboutPage />} />
           <Route path="/admin/login" element={<Navigate to="/login" replace />} />
-          <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
+          <Route path="/admin/*" element={<AdminRoute><AdminPage /></AdminRoute>} />
           <Route path="*" element={<div className="alert alert-warning">Página no encontrada.</div>} />
         </Routes>
       </MainLayout>

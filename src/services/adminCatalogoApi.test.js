@@ -44,6 +44,22 @@ describe('adminCatalogoApi', () => {
     );
   });
 
+  it('envía el parámetro status en listar cuando se indica un filtro', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ content: [{ id: '2', status: 'ARCHIVED' }] }),
+    });
+
+    const result = await listar('ARCHIVED');
+
+    expect(result).toEqual([{ id: '2', status: 'ARCHIVED' }]);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://localhost:8080/api/v1/admin/products?size=100&status=ARCHIVED',
+      expect.objectContaining({ method: 'GET' })
+    );
+  });
+
   it('refresca una vez y reintenta cuando la API responde 401', async () => {
     getAccessToken
       .mockReturnValueOnce('token-vencido')
