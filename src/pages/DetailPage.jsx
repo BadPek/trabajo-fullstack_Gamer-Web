@@ -7,6 +7,7 @@ import { Button } from '@/components/atoms/Button/Button';
 import { Badge } from '@/components/atoms/Badge/Badge';
 import { Input } from '@/components/atoms/Input/Input';
 import { getImageUrl } from '@/utils/imageUtils';
+import { obtenerEmbedYoutube } from '@/utils/videoUtils';
 
 export const DetailPage = ({ onAddToCart }) => {
   const { id } = useParams();
@@ -75,6 +76,7 @@ export const DetailPage = ({ onAddToCart }) => {
     ...gallery.map((src, index) => ({ type: 'image', src, label: `Captura ${index + 1}` })),
   ];
   const currentMedia = selectedMedia || mediaItems[trailer ? 1 : 0];
+  const youtubeEmbedUrl = currentMedia.type === 'video' ? obtenerEmbedYoutube(currentMedia.src) : null;
 
   const handleAddToCart = () => {
     onAddToCart(juego, quantity);
@@ -112,16 +114,28 @@ export const DetailPage = ({ onAddToCart }) => {
         <div className="col-12 col-lg-7">
           <div className="detail-media-viewer mb-3">
             {currentMedia.type === 'video' ? (
-              <video
-                key={currentMedia.src}
-                className="w-100 h-100"
-                controls
-                poster={getImageUrl(juego.imagen)}
-                aria-label={`Tráiler de ${juego.titulo}`}
-              >
-                <source src={getImageUrl(currentMedia.src)} />
-                Tu navegador no soporta la reproducción de video.
-              </video>
+              youtubeEmbedUrl ? (
+                <iframe
+                  key={youtubeEmbedUrl}
+                  src={youtubeEmbedUrl}
+                  title={`Tráiler de ${juego.titulo}`}
+                  allow="encrypted-media; picture-in-picture"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className="w-100 h-100 border-0"
+                />
+              ) : (
+                <video
+                  key={currentMedia.src}
+                  className="w-100 h-100"
+                  controls
+                  poster={getImageUrl(juego.imagen)}
+                  aria-label={`Tráiler de ${juego.titulo}`}
+                >
+                  <source src={getImageUrl(currentMedia.src)} />
+                  Tu navegador no soporta la reproducción de video.
+                </video>
+              )
             ) : (
               <img src={getImageUrl(currentMedia.src)} alt={currentMedia.label} className="w-100 h-100" />
             )}

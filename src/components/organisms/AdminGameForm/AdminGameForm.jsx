@@ -490,7 +490,7 @@ export const AdminGameForm = ({
         <FormField
           id="admin-video"
           label="Video (opcional)"
-          hint="URL https:// o ruta que empiece con src/ (ej. src/videos/trailer.webm)."
+          hint="YouTube, enlace directo https:// a .mp4/.webm, o ruta src/videos/..."
           error={errors.video}
           control={(
             <Input

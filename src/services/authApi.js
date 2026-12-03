@@ -183,7 +183,7 @@ export const registrar = async (datos) => {
       throw error;
     }
     if (response.status === 429) {
-      const error = new Error('Demasiados intentos, espera un minuto');
+      const error = new Error('Demasiados registros desde esta red, intenta más tarde');
       error.status = 429;
       throw error;
     }

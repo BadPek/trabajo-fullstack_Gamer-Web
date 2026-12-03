@@ -148,6 +148,25 @@ describe('DetailPage', () => {
       .toHaveAttribute('src', expect.stringContaining('steamstatic.com'));
   });
 
+  it('permite seleccionar y visualizar un tráiler de YouTube en iframe nocookie', async () => {
+    const user = userEvent.setup();
+    obtenerJuego.mockResolvedValueOnce({
+      ...mockEldenRing,
+      video: 'https://youtu.be/E3Huy2cdih0?si=abc123',
+    });
+
+    renderDetailPage(vi.fn());
+
+    await user.click(await screen.findByRole('button', { name: 'Mostrar Tráiler' }));
+
+    const iframe = screen.getByTitle('Tráiler de Elden Ring');
+    expect(iframe.tagName).toBe('IFRAME');
+    expect(iframe).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/E3Huy2cdih0');
+    expect(iframe).toHaveAttribute('allow', 'encrypted-media; picture-in-picture');
+    expect(iframe).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    expect(iframe).toHaveAttribute('allowfullscreen');
+  });
+
   it('explica cuando se solicita un identificador de juego inexistente (404)', async () => {
     renderDetailPage(vi.fn(), '/detalle/00000000-0000-4000-8000-999999999999');
 

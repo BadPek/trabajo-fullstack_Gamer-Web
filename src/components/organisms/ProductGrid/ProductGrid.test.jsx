@@ -41,6 +41,7 @@ describe('ProductGrid', () => {
     expect(onAddToCart).toHaveBeenCalledWith({
       id: 2,
       titulo: 'Juego Dos',
+      categoria: 'Aventura',
       precio: 2000,
       imagen: '/dos.jpg',
     });

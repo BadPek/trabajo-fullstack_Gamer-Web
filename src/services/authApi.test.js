@@ -124,7 +124,9 @@ describe('authApi', () => {
         }),
       })
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ token: 'csrf-reg-2' }) })
-      .mockResolvedValueOnce({ ok: false, status: 409 });
+      .mockResolvedValueOnce({ ok: false, status: 409 })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ token: 'csrf-reg-3' }) })
+      .mockResolvedValueOnce({ ok: false, status: 429 });
 
     const payload = {
       rut: '190110222',
@@ -155,6 +157,7 @@ describe('authApi', () => {
     });
 
     await expect(registrar(payload)).rejects.toThrow('Este correo o RUT ya está registrado');
+    await expect(registrar(payload)).rejects.toThrow('Demasiados registros desde esta red, intenta más tarde');
   });
 
   it('deduplica dos llamadas simultáneas a refrescar() haciendo un solo POST /auth/refresh y usa Web Locks si existe', async () => {

@@ -42,6 +42,7 @@ describe('ProductCard Component', () => {
     expect(handleAddToCart).toHaveBeenCalledWith({
       id: 1,
       titulo: 'Elden Ring',
+      categoria: 'Action RPG',
       precio: 59990,
       imagen: 'elden_ring.jpg',
     });

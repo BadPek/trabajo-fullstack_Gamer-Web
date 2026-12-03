@@ -21,7 +21,7 @@ export const ProductCard = ({ id, titulo, categoria, precio, imagen, descripcion
           <Link to={`/detalle/${id}`} className="btn btn-outline-purple btn-sm">
             Ver Detalle
           </Link>
-          <Button size="sm" onClick={() => onAddToCart({ id, titulo, precio, imagen })}>
+          <Button size="sm" onClick={() => onAddToCart({ id, titulo, categoria, precio, imagen })}>
             <i className="bi bi-cart-plus me-1"></i> Agregar al Carrito
           </Button>
         </div>
