@@ -204,14 +204,16 @@ export const DetailPage = ({ onAddToCart }) => {
                   <Badge variant="success">Clave Digital</Badge>
                 </div>
               </div>
-              <div className="mb-4">
-                <label className="form-label small fw-semibold text-secondary mb-1" htmlFor="detail-quantity">Cantidad de licencias</label>
-                <div className="input-group detail-quantity-control">
-                  <button className="btn btn-outline-purple" type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Restar cantidad">-</button>
-                  <Input id="detail-quantity" type="number" className="text-center fw-bold" value={quantity} readOnly />
-                  <button className="btn btn-outline-purple" type="button" onClick={() => setQuantity((value) => Math.min(5, value + 1))} aria-label="Aumentar cantidad" disabled={quantity >= 5}>+</button>
+              {!isAdmin && (
+                <div className="mb-4">
+                  <label className="form-label small fw-semibold text-secondary mb-1" htmlFor="detail-quantity">Cantidad de licencias</label>
+                  <div className="input-group detail-quantity-control">
+                    <button className="btn btn-outline-purple" type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Restar cantidad">-</button>
+                    <Input id="detail-quantity" type="number" className="text-center fw-bold" value={quantity} readOnly />
+                    <button className="btn btn-outline-purple" type="button" onClick={() => setQuantity((value) => Math.min(5, value + 1))} aria-label="Aumentar cantidad" disabled={quantity >= 5}>+</button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
             {!isAdmin && (
               <div>

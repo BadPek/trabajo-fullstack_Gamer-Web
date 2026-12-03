@@ -221,6 +221,18 @@ describe('DetailPage', () => {
     expect(screen.getByTestId('detail-login-from')).toHaveTextContent(`/detalle/${ELDEN_UUID}`);
   });
 
+  it('oculta el selector de cantidad de licencias y el botón de carrito para ADMINISTRADOR', async () => {
+    useSesion.mockReturnValue({
+      usuario: { id: 'admin-1', nombre: 'Admin', correo: 'admin@duoc.cl', rol: 'ADMINISTRADOR' },
+      cargando: false,
+    });
+    renderDetailPage(vi.fn());
+
+    expect(await screen.findByRole('heading', { name: 'Elden Ring' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Cantidad de licencias')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Añadir al carrito/i })).not.toBeInTheDocument();
+  });
+
   it('muestra aviso cuando la API falla', async () => {
     obtenerJuego.mockRejectedValue(new Error('Server error'));
     renderDetailPage(vi.fn());
